@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Dashboard } from './components/Dashboard';
 import { Map } from './components/Map';
 import { WorkOrdersList, type WorkOrder } from './components/WorkOrdersList';
@@ -11,7 +11,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState<'map' | 'dashboard' | 'work_orders' | 'quotes'>('map');
   const [userRole, setUserRole] = useState<UserRole>('admin');
   const [billboards, setBillboards] = useState<Billboard[]>([]);
-  const [selectedBillboard, setSelectedBillboard] = useState<Billboard | null>(null);
+  const [, setSelectedBillboard] = useState<Billboard | null>(null);
 
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([
     {
@@ -65,7 +65,6 @@ export default function App() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw', overflow: 'hidden', fontFamily: 'sans-serif', position: 'relative' }}>
       
-      {/* ГЛАВНО МЕНЮ И НАВИГАЦИЯ */}
       <header style={{
         height: '56px',
         backgroundColor: '#881337',
@@ -175,7 +174,6 @@ export default function App() {
         </select>
       </header>
 
-      {/* ОСНОВНА СЕКЦИЯ */}
       <main style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
         {currentView === 'map' && (
           <Map

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import type { Billboard, BillboardActivity, BillboardCondition } from '../types/billboard';
 import { ActivityLog } from './ActivityLog';
 
@@ -86,7 +86,7 @@ export function Dashboard({ billboards, onSelectBillboard, onAddActivity }: Dash
                 borderRadius: '8px',
                 border: '1px solid #e2e8f0',
                 display: 'flex',
-                justify: 'space-between',
+                justifyContent: 'space-between',
                 alignItems: 'center',
                 cursor: 'pointer',
                 backgroundColor: '#f8fafc',
@@ -126,7 +126,7 @@ export function Dashboard({ billboards, onSelectBillboard, onAddActivity }: Dash
           zIndex: 99999,
           display: 'flex',
           alignItems: 'center',
-          justify: 'center',
+          justifyContent: 'center',
           padding: '16px'
         }}>
           <div style={{
@@ -146,7 +146,7 @@ export function Dashboard({ billboards, onSelectBillboard, onAddActivity }: Dash
               backgroundColor: '#881337',
               color: 'white',
               display: 'flex',
-              justify: 'space-between',
+              justifyContent: 'space-between',
               alignItems: 'center'
             }}>
               <div>

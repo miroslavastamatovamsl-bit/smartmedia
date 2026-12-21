@@ -1,4 +1,4 @@
-import React from 'react';
+
 import type { Billboard } from '../types/billboard';
 import type { UserRole } from '../types/user';
 
@@ -100,7 +100,7 @@ export function DashboardView({ billboards, userRole, onNavigateToMap, onNavigat
         borderRadius: '16px',
         padding: '16px 20px',
         display: 'flex',
-        justify: 'space-between',
+        justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: '24px',
         boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
@@ -182,7 +182,7 @@ export function DashboardView({ billboards, userRole, onNavigateToMap, onNavigat
           borderRadius: '14px',
           padding: '14px 18px',
           display: 'flex',
-          justify: 'space-between',
+          justifyContent: 'space-between',
           alignItems: 'center',
           boxShadow: '0 4px 12px rgba(220, 38, 38, 0.1)'
         }}>
