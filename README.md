@@ -1,75 +1,32 @@
-# React + TypeScript + Vite
+# 🏙️ sMartMedia — Платформа за външна реклама (Mart Media)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+sMartMedia е съвременна уеб платформа за управление, мониторинг и автоматизирано калкулиране на оферти за мрежа от билборд съоръжения (Пиза, Скролери, Мегабордове, Ситилайт).
 
-Currently, two official plugins are available:
+[![GitHub Pages](https://img.shields.io/badge/Live-Demo-brightgreen)](https://miroslavastamatovamsl-bit.github.io/smartmedia/)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## 🌟 Основни функционалности
 
-## React Compiler
+- 🗺️ Интерактивна карта & Каталог: Преглед на всички съоръжения с Leaflet карта, филтриране по статус (свободен/зает) и технически характеристики.
+- 📜 Конструктор на оферти (QuoteBuilder): Автоматично изчисление на оферти с наем (по ротации), широкоформатен печат (винил), монтаж и графичен дизайн с включена отстъпка, ДДС и контакти на Mart Media.
+- 👷 Сервизен дневник & Нареждания: Следене на състоянието (отлично, нужда от ремонт, повредено) и отчитане на извършените сервизни дейности от техниците.
+- 📊 Табло & KPI Анализи: Следене на процента заетост, месечните приходи и предстоящите изтичащи наеми.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 🛠️ Технологичен стак
 
-## Expanding the ESLint configuration
+- Frontend: React 18, TypeScript, Vite
+- Карти: Leaflet
+- Backend & Database: Supabase (PostgreSQL, Realtime, Auth)
+- Hosting & Deploy: GitHub Pages (gh-pages)
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## 🚀 Стартиране и поддръжка през Termux (Android)
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+Локален разработващ сървър:
+  cd ~/smartmedia
+  npx vite --host
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+Компилиране и нов деплой към GitHub Pages:
+  cd ~/smartmedia
+  npm run build && npx gh-pages -d dist
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
-
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+---
+© 2026 Mart Media Outdoor Advertising. Всички права запазени.
