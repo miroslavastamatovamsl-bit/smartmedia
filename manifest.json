@@ -1,23 +1,17 @@
 {
   "short_name": "sMartMedia",
-  "name": "sMartMedia — Платформа за Външна Реклама",
+  "name": "sMartMedia — Управление на Външна Реклама",
   "icons": [
     {
-      "src": "https://cdn-icons-png.flaticon.com/512/1042/1042339.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "https://cdn-icons-png.flaticon.com/512/1042/1042339.png",
-      "sizes": "512x512",
-      "type": "image/png",
+      "src": "vite.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
       "purpose": "any maskable"
     }
   ],
   "start_url": "./",
+  "background_color": "#0f172a",
+  "theme_color": "#881337",
   "display": "standalone",
-  "orientation": "portrait",
-  "theme_color": "#0f172a",
-  "background_color": "#0f172a"
+  "orientation": "portrait"
 }
