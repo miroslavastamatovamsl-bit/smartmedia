@@ -1,27 +1,37 @@
-import React, { useState } from 'react';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Billboard, BillboardActivity, BillboardCondition } from '../types/billboard';
+import type { InventoryItem } from '../types/inventory';
 import type { UserRole } from '../types/user';
 
 interface BillboardDrawerProps {
   billboard: Billboard;
   userRole: UserRole;
+  inventory: InventoryItem[];
   onClose: () => void;
   onUpdateBillboard: (id: string, updates: Partial<Billboard>) => Promise<void>;
   onAddActivity: (act: Omit<BillboardActivity, 'id' | 'createdAt'>, newCondition: BillboardCondition) => Promise<void>;
+  onDeductInventory: (itemId: string, quantity: number) => void;
 }
 
 export function BillboardDrawer({
   billboard,
   userRole,
+  inventory,
   onClose,
   onUpdateBillboard,
-  onAddActivity
+  onAddActivity,
+  onDeductInventory
 }: BillboardDrawerProps) {
   const [status, setStatus] = useState<Billboard['status']>(billboard.status);
   const [type, setType] = useState<Billboard['type']>(billboard.type);
   const [otsTraffic, setOtsTraffic] = useState(billboard.otsTraffic || '25 000 авт./ден');
   const [activityNote, setActivityNote] = useState('');
+  const [activityType, setActivityType] = useState<BillboardActivity['type']>('repair');
   const [newCondition, setNewCondition] = useState<BillboardCondition>(billboard.condition);
+  const [selectedInventoryId, setSelectedInventoryId] = useState<string>('');
+  const [inventoryQtyUsed, setInventoryQtyUsed] = useState<number>(1);
+  const [imageUrl, setImageUrl] = useState<string>('');
+  const [previewZoomUrl, setPreviewZoomUrl] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
 
   const handleStatusChange = async (newStatus: Billboard['status']) => {
@@ -31,20 +41,46 @@ export function BillboardDrawer({
     setUpdating(false);
   };
 
-  const handleAddLog = async (e: React.FormEvent) => {
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setImageUrl(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleAddLog = async (e: FormEvent) => {
     e.preventDefault();
     if (!activityNote) return;
     setUpdating(true);
+
+    let finalNote = activityNote;
+    if (selectedInventoryId && inventoryQtyUsed > 0) {
+      const item = inventory.find((i) => i.id === selectedInventoryId);
+      if (item) {
+        onDeductInventory(selectedInventoryId, inventoryQtyUsed);
+        finalNote += ` [📦 Изписано от склада: ${inventoryQtyUsed} ${item.unit} ${item.name}]`;
+      }
+    }
+
     await onAddActivity(
       {
         billboardId: billboard.id,
-        type: 'repair',
-        description: activityNote,
-        performedBy: userRole === 'admin' ? 'Администратор' : 'Техник'
+        type: activityType,
+        description: finalNote,
+        performedBy: userRole === 'admin' ? 'Администратор' : 'Техник',
+        imageUrl: imageUrl || undefined
       },
       newCondition
     );
+
     setActivityNote('');
+    setImageUrl('');
+    setSelectedInventoryId('');
+    setInventoryQtyUsed(1);
     setUpdating(false);
   };
 
@@ -133,24 +169,132 @@ export function BillboardDrawer({
       </div>
 
       <form onSubmit={handleAddLog} style={{ borderTop: '1px solid #e2e8f0', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        <h4 style={{ margin: 0, fontSize: '13px' }}>🛠️ Запис на поддръжка / Сервиз</h4>
-        <select value={newCondition} onChange={(e) => setNewCondition(e.target.value as BillboardCondition)} style={{ padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}>
-          <option value="excellent">Отлично състояние</option>
-          <option value="good">Добро състояние</option>
-          <option value="needs_maintenance">Нужда от поддръжка</option>
-          <option value="damaged">Повредено</option>
+        <h4 style={{ margin: 0, fontSize: '13px' }}>🛠️ Нов сервизен запис & Снимка</h4>
+        
+        <select value={activityType} onChange={(e) => setActivityType(e.target.value as BillboardActivity['type'])} style={{ padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}>
+          <option value="repair">🛠️ Ремонт</option>
+          <option value="inspection">🔍 Оглед / Инспекция</option>
+          <option value="cleaning">🧼 Почистване / Поддръжка</option>
+          <option value="mounting">🖼️ Монтаж на плакат/винил</option>
+          <option value="unmounting">📦 Демонтаж</option>
         </select>
+
+        <select value={newCondition} onChange={(e) => setNewCondition(e.target.value as BillboardCondition)} style={{ padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}>
+          <option value="excellent">🟢 Отлично състояние</option>
+          <option value="good">🔵 Добро състояние</option>
+          <option value="needs_maintenance">🟡 Нужда от поддръжка</option>
+          <option value="damaged">🔴 Повредено</option>
+        </select>
+
         <textarea
-          placeholder="Бележки за извършения оглед/монтаж..."
+          placeholder="Бележки за извършения оглед/ремонт..."
           value={activityNote}
           onChange={(e) => setActivityNote(e.target.value)}
           rows={3}
           style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
         />
+
+        <div style={{ backgroundColor: '#f8fafc', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}>
+          <label style={{ fontSize: '11px', display: 'block', fontWeight: 'bold', marginBottom: '4px', color: '#475569' }}>
+            📦 Изписване на консуматив от склада (по желание):
+          </label>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <select
+              value={selectedInventoryId}
+              onChange={(e) => setSelectedInventoryId(e.target.value)}
+              style={{ flex: 1, padding: '4px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '11px' }}
+            >
+              <option value="">-- Без изписване на консуматив --</option>
+              {inventory.map((inv) => (
+                <option key={inv.id} value={inv.id} disabled={inv.quantity === 0}>
+                  {inv.name} ({inv.size || inv.code}) — Наличност: {inv.quantity} {inv.unit}
+                </option>
+              ))}
+            </select>
+            {selectedInventoryId && (
+              <input
+                type="number"
+                min="1"
+                value={inventoryQtyUsed}
+                onChange={(e) => setInventoryQtyUsed(Math.max(1, Number(e.target.value)))}
+                style={{ width: '55px', padding: '4px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '11px', textAlign: 'center' }}
+              />
+            )}
+          </div>
+        </div>
+
+        <div style={{ backgroundColor: '#f8fafc', padding: '8px', borderRadius: '6px', border: '1px dashed #cbd5e1' }}>
+          <label style={{ fontSize: '11px', display: 'block', fontWeight: 'bold', marginBottom: '4px', color: '#475569' }}>
+            📸 Прикачи снимка от терена:
+          </label>
+          <input type="file" accept="image/*" onChange={handleFileChange} style={{ fontSize: '11px', width: '100%' }} />
+          {imageUrl && (
+            <div style={{ marginTop: '6px', position: 'relative' }}>
+              <img src={imageUrl} alt="Преглед" style={{ width: '100%', maxHeight: '100px', objectFit: 'cover', borderRadius: '4px' }} />
+              <button
+                type="button"
+                onClick={() => setImageUrl('')}
+                style={{ position: 'absolute', top: '4px', right: '4px', backgroundColor: '#ef4444', color: 'white', border: 'none', borderRadius: '4px', padding: '2px 6px', fontSize: '10px', cursor: 'pointer' }}
+              >
+                ✕ Премахни
+              </button>
+            </div>
+          )}
+        </div>
+
         <button type="submit" disabled={updating} style={{ backgroundColor: '#0284c7', color: 'white', border: 'none', padding: '8px', borderRadius: '6px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>
           Добави сервизен запис
         </button>
       </form>
+
+      {billboard.activities && billboard.activities.length > 0 && (
+        <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
+          <h4 style={{ margin: '0 0 8px 0', fontSize: '13px', color: '#0f172a' }}>📜 История на обслужването</h4>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '220px', overflowY: 'auto' }}>
+            {billboard.activities.map((act) => (
+              <div key={act.id} style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '8px', fontSize: '11px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b', marginBottom: '4px' }}>
+                  <span><b>{act.performedBy}</b> ({act.type})</span>
+                  <span>{new Date(act.createdAt).toLocaleDateString('bg-BG')}</span>
+                </div>
+                <div>{act.description}</div>
+                {act.imageUrl && (
+                  <div style={{ marginTop: '6px' }}>
+                    <img
+                      src={act.imageUrl}
+                      alt="Сервизна снимка"
+                      onClick={() => setPreviewZoomUrl(act.imageUrl || null)}
+                      style={{ width: '100%', maxHeight: '110px', objectFit: 'cover', borderRadius: '4px', cursor: 'pointer', border: '1px solid #cbd5e1' }}
+                    />
+                    <span style={{ fontSize: '10px', color: '#0284c7', display: 'block', marginTop: '2px' }}>🔍 Натиснете снимката за пълен преглед</span>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {previewZoomUrl && (
+        <div
+          onClick={() => setPreviewZoomUrl(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0,0,0,0.85)',
+            zIndex: 100000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
+          }}
+        >
+          <div style={{ position: 'relative', maxWidth: '90%', maxHeight: '90%' }}>
+            <img src={previewZoomUrl} alt="Увеличена снимка" style={{ width: '100%', height: 'auto', maxHeight: '80vh', borderRadius: '8px', boxShadow: '0 10px 25px rgba(0,0,0,0.5)' }} />
+            <button style={{ position: 'absolute', top: '-12px', right: '-12px', background: '#ef4444', color: 'white', border: 'none', borderRadius: '50%', width: '28px', height: '28px', cursor: 'pointer', fontWeight: 'bold' }}>✕</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

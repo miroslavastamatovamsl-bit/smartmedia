@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import type { Billboard } from '../types/billboard';
 
 interface QuoteItemState {
@@ -32,7 +32,8 @@ export function QuoteBuilder({ billboards, onClose, onQuoteSaved }: QuoteBuilder
 
   const [items, setItems] = useState<QuoteItemState[]>([]);
   const [selectedBillboardId, setSelectedBillboardId] = useState<string>('');
-  const [saving, setSaving] = useState(false);
+  const [quoteNumber] = useState(() => `MM-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
+  const [quoteDate] = useState(() => new Date().toLocaleDateString('bg-BG'));
 
   const parseSqmFromSize = (sizeStr: string): number => {
     try {
@@ -120,192 +121,142 @@ export function QuoteBuilder({ billboards, onClose, onQuoteSaved }: QuoteBuilder
   const vatAmount = netSubtotal * 0.20;
   const grandTotal = netSubtotal + vatAmount;
 
-  const handleSaveQuote = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clientName || !clientEmail) {
-      alert('Моля въведете име и имейл на клиента!');
+  const handlePrintPdf = () => {
+    if (!clientName) {
+      alert('Моля въведете име на клиента преди генериране на PDF!');
       return;
     }
     if (items.length === 0) {
-      alert('Моля добавете поне едно съоръжение в офертата!');
+      alert('Моля добавете поне една позиция в офертата!');
       return;
     }
-
-    setSaving(true);
-    try {
-      const quoteNumber = `MM-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-      alert(`✅ Оферта № ${quoteNumber} беше успешно запазена!`);
-      if (onQuoteSaved) onQuoteSaved();
-      if (onClose) onClose();
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      alert(`Възникна грешка: ${message}`);
-    } finally {
-      setSaving(false);
-    }
+    window.print();
   };
 
   return (
-    <div style={{ backgroundColor: '#f8fafc', padding: '20px', borderRadius: '16px', border: '1px solid #e2e8f0', maxWidth: '900px', margin: '0 auto', boxShadow: '0 10px 25px rgba(0,0,0,0.05)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #881337', paddingBottom: '12px', marginBottom: '16px' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '18px', color: '#881337', fontWeight: 'bold' }}>
-            📜 Конструктор на Оферти (Mart Media)
-          </h2>
-          <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#64748b' }}>
-            Индивидуално калкулиране с наем, печат, монтаж и дизайн
-          </p>
-        </div>
-        {onClose && (
-          <button onClick={onClose} style={{ backgroundColor: '#e2e8f0', border: 'none', borderRadius: '50%', width: '30px', height: '30px', cursor: 'pointer', fontWeight: 'bold' }}>✕</button>
-        )}
-      </div>
+    <div style={{ backgroundColor: '#f8fafc', padding: '20px', borderRadius: '16px', border: '1px solid #e2e8f0', maxWidth: '900px', margin: '0 auto' }}>
+      
+      <style>{`
+        @media print {
+          body * {
+            visibility: hidden;
+          }
+          #printable-pdf-quote, #printable-pdf-quote * {
+            visibility: visible;
+          }
+          #printable-pdf-quote {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            padding: 20px;
+            background: white !important;
+            font-family: Arial, sans-serif;
+          }
+          .no-print {
+            display: none !important;
+          }
+        }
+      `}</style>
 
-      <form onSubmit={handleSaveQuote}>
-        <div style={{ backgroundColor: 'white', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
-          <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#0f172a' }}>👤 Данни за клиента</h4>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <div>
-              <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748b' }}>Име и Фамилия *</label>
-              <input type="text" required value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Иван Георгиев" style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
-            </div>
-            <div>
-              <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748b' }}>Компания / Организация</label>
-              <input type="text" value={clientCompany} onChange={(e) => setClientCompany(e.target.value)} placeholder="Маркетинг ЕООД" style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
-            </div>
-            <div>
-              <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748b' }}>Имейл *</label>
-              <input type="email" required value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} placeholder="client@example.com" style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
-            </div>
-            <div>
-              <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748b' }}>Телефон</label>
-              <input type="text" value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} placeholder="0888 123 456" style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
-            </div>
+      <div id="printable-pdf-quote">
+        
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '3px solid #881337', paddingBottom: '14px', marginBottom: '16px' }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: '22px', color: '#881337', fontWeight: 'bold' }}>MART MEDIA</h1>
+            <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>OUTDOOR ADVERTISING AGENCY</div>
+            <div style={{ fontSize: '11px', color: '#64748b' }}>гр. Бургас, ул. „Ген. Гурко“ № 40, ет. 1</div>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <h2 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>ОФЕРТА № {quoteNumber}</h2>
+            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>Дата: {quoteDate}</div>
+            <div style={{ fontSize: '12px', color: '#64748b' }}>Валидност: 14 дни</div>
           </div>
         </div>
 
-        <div style={{ backgroundColor: 'white', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
-          <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#0f172a' }}>📍 Избор на рекламни локации</h4>
+        <div style={{ backgroundColor: '#f1f5f9', padding: '12px', borderRadius: '8px', marginBottom: '16px', fontSize: '12px' }}>
+          <div style={{ fontWeight: 'bold', color: '#881337', marginBottom: '6px' }}>КЛИЕНТ / ПОЛУЧАТЕЛ:</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+            <div><b>Име:</b> {clientName || '—'}</div>
+            <div><b>Фирма:</b> {clientCompany || '—'}</div>
+            <div><b>Имейл:</b> {clientEmail || '—'}</div>
+            <div><b>Телефон:</b> {clientPhone || '—'}</div>
+          </div>
+        </div>
+
+        <div className="no-print" style={{ backgroundColor: 'white', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
+          <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#0f172a' }}>👤 Попълване на данни за клиента</h4>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <input type="text" value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Име и Фамилия *" style={{ padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
+            <input type="text" value={clientCompany} onChange={(e) => setClientCompany(e.target.value)} placeholder="Компания / Организация" style={{ padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
+            <input type="email" value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} placeholder="Имейл *" style={{ padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
+            <input type="text" value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} placeholder="Телефон" style={{ padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
+          </div>
+        </div>
+
+        <div className="no-print" style={{ backgroundColor: 'white', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
+          <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#0f172a' }}>📍 Добавяне на локации</h4>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <select
-              value={selectedBillboardId}
-              onChange={(e) => setSelectedBillboardId(e.target.value)}
-              style={{ flex: 1, padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-            >
+            <select value={selectedBillboardId} onChange={(e) => setSelectedBillboardId(e.target.value)} style={{ flex: 1, padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}>
               <option value="">-- Изберете съоръжение от каталога --</option>
               {billboards.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.code} | {b.title} ({b.size}) - {b.monthlyPrice} €/мес.
-                </option>
+                <option key={b.id} value={b.id}>{b.code} | {b.title} ({b.size}) - {b.monthlyPrice} €/мес.</option>
               ))}
             </select>
-            <button
-              type="button"
-              onClick={handleAddBillboardToQuote}
-              style={{ backgroundColor: '#0284c7', color: 'white', border: 'none', padding: '8px 14px', borderRadius: '6px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}
-            >
-              + Добави в офертата
-            </button>
+            <button type="button" onClick={handleAddBillboardToQuote} style={{ backgroundColor: '#0284c7', color: 'white', border: 'none', padding: '8px 14px', borderRadius: '6px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>+ Добави</button>
           </div>
         </div>
 
         {items.length > 0 && (
-          <div style={{ backgroundColor: 'white', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
-            <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#0f172a' }}>📋 Разпределена калкулация по позиции</h4>
+          <div style={{ marginBottom: '16px' }}>
+            <h4 style={{ margin: '0 0 10px 0', fontSize: '14px', color: '#0f172a' }}>📋 Избрани рекламни съоръжения & Услуги</h4>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {items.map((item, idx) => (
-                <div key={item.billboardId} style={{ border: '1px solid #cbd5e1', borderRadius: '8px', padding: '12px', backgroundColor: '#fafafa' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', borderBottom: '1px dashed #cbd5e1', paddingBottom: '6px' }}>
+                <div key={item.billboardId} style={{ border: '1px solid #cbd5e1', borderRadius: '8px', padding: '10px', backgroundColor: 'white' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                     <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#881337' }}>
                       #{idx + 1}. {item.billboardCode} - {item.billboardTitle} ({item.size})
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveItem(idx)}
-                      style={{ color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold', fontSize: '12px' }}
-                    >
-                      🗑️ Премахни
-                    </button>
+                    <button type="button" onClick={() => handleRemoveItem(idx)} className="no-print" style={{ color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px' }}>🗑️ Премахни</button>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', fontSize: '11px' }}>
-                    
-                    <div style={{ backgroundColor: '#f0f9ff', padding: '8px', borderRadius: '6px', border: '1px solid #bae6fd' }}>
-                      <strong style={{ color: '#0369a1', display: 'block', marginBottom: '4px' }}>🏢 1. Наем площ</strong>
-                      <label style={{ display: 'block', color: '#64748b' }}>Период / Ротация:</label>
-                      <select
-                        value={item.rentalPeriodDays}
-                        onChange={(e) => updateItem(idx, { rentalPeriodDays: Number(e.target.value) })}
-                        style={{ width: '100%', padding: '4px', borderRadius: '4px', border: '1px solid #7dd3fc', fontSize: '11px', marginBottom: '4px' }}
-                      >
-                        <option value={14}>14 дни (1 ротация)</option>
-                        <option value={28}>28 дни (2 ротации)</option>
-                        <option value={30}>1 месец (30 дни)</option>
-                      </select>
-                      <div>Сума наем: <b>{item.rentalPrice} €</b></div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px', fontSize: '11px' }}>
+                    <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
+                      <strong>Наем:</strong> {item.rentalPeriodDays} дни ({item.rentalPrice} €)
+                      <div className="no-print" style={{ marginTop: '4px' }}>
+                        <select value={item.rentalPeriodDays} onChange={(e) => updateItem(idx, { rentalPeriodDays: Number(e.target.value) })} style={{ fontSize: '10px' }}>
+                          <option value={14}>14 дни</option>
+                          <option value={28}>28 дни</option>
+                          <option value={30}>1 месец</option>
+                        </select>
+                      </div>
                     </div>
 
-                    <div style={{ backgroundColor: '#f0fdf4', padding: '8px', borderRadius: '6px', border: '1px solid #bbf7d0' }}>
-                      <strong style={{ color: '#15803d', display: 'block', marginBottom: '4px' }}>🖼️ 2. Широкоформатен печат</strong>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={item.printRequired}
-                          onChange={(e) => updateItem(idx, { printRequired: e.target.checked })}
-                        />
-                        <span>Заявявам печат (винил)</span>
-                      </label>
-                      {item.printRequired && (
-                        <div style={{ marginTop: '4px' }}>
-                          <span>Квадратура: <b>{item.printSqm} кв.м</b></span><br/>
-                          <span>Цена/кв.м: <b>{item.printPricePerSqm} €</b></span><br/>
-                          <span>Общо печат: <b>{(item.printSqm * item.printPricePerSqm).toFixed(2)} €</b></span>
-                        </div>
-                      )}
+                    <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
+                      <strong>Печат:</strong> {item.printRequired ? `${(item.printSqm * item.printPricePerSqm).toFixed(2)} €` : 'Не'}
+                      <div className="no-print" style={{ marginTop: '4px' }}>
+                        <label><input type="checkbox" checked={item.printRequired} onChange={(e) => updateItem(idx, { printRequired: e.target.checked })} /> Печат</label>
+                      </div>
                     </div>
 
-                    <div style={{ backgroundColor: '#fffbe6', padding: '8px', borderRadius: '6px', border: '1px solid #ffe58f' }}>
-                      <strong style={{ color: '#d48806', display: 'block', marginBottom: '4px' }}>🛠️ 3. Монтаж / Демонтаж</strong>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={item.mountingRequired}
-                          onChange={(e) => updateItem(idx, { mountingRequired: e.target.checked })}
-                        />
-                        <span>Включи монтаж</span>
-                      </label>
-                      {item.mountingRequired && (
-                        <div style={{ marginTop: '4px' }}>
-                          <span>Такса монтаж: <b>{item.mountingFee} €</b></span>
-                        </div>
-                      )}
+                    <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
+                      <strong>Монтаж:</strong> {item.mountingRequired ? `${item.mountingFee} €` : 'Не'}
+                      <div className="no-print" style={{ marginTop: '4px' }}>
+                        <label><input type="checkbox" checked={item.mountingRequired} onChange={(e) => updateItem(idx, { mountingRequired: e.target.checked })} /> Монтаж</label>
+                      </div>
                     </div>
 
-                    <div style={{ backgroundColor: '#faf5ff', padding: '8px', borderRadius: '6px', border: '1px solid #e9d5ff' }}>
-                      <strong style={{ color: '#7e22ce', display: 'block', marginBottom: '4px' }}>🎨 4. Графичен дизайн</strong>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={item.designRequired}
-                          onChange={(e) => updateItem(idx, { designRequired: e.target.checked })}
-                        />
-                        <span>Заявявам нов дизайн</span>
-                      </label>
-                      {item.designRequired ? (
-                        <div style={{ marginTop: '4px' }}>
-                          <span>Предпечат/Дизайн: <b>{item.designFee} €</b></span>
-                        </div>
-                      ) : (
-                        <div style={{ marginTop: '4px', color: '#94a3b8', fontStyle: 'italic' }}>Има готова визия</div>
-                      )}
+                    <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
+                      <strong>Дизайн:</strong> {item.designRequired ? `${item.designFee} €` : 'Има визия'}
+                      <div className="no-print" style={{ marginTop: '4px' }}>
+                        <label><input type="checkbox" checked={item.designRequired} onChange={(e) => updateItem(idx, { designRequired: e.target.checked })} /> Дизайн</label>
+                      </div>
                     </div>
-
                   </div>
 
-                  <div style={{ textAlign: 'right', marginTop: '8px', fontSize: '12px', fontWeight: 'bold', color: '#0f172a' }}>
-                    Общо за позицията: <span style={{ color: '#16a34a', fontSize: '13px' }}>{calculateItemSubtotal(item).toFixed(2)} €</span>
+                  <div style={{ textAlign: 'right', marginTop: '6px', fontSize: '12px', fontWeight: 'bold' }}>
+                    Сума за позицията: <span style={{ color: '#16a34a' }}>{calculateItemSubtotal(item).toFixed(2)} €</span>
                   </div>
                 </div>
               ))}
@@ -314,33 +265,25 @@ export function QuoteBuilder({ billboards, onClose, onQuoteSaved }: QuoteBuilder
         )}
 
         {items.length > 0 && (
-          <div style={{ backgroundColor: 'white', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
-            <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#0f172a' }}>💰 Финансово резюме</h4>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-              <span style={{ fontSize: '12px', color: '#64748b' }}>Търговска отстъпка (%):</span>
-              <input
-                type="number"
-                min="0"
-                max="50"
-                value={discountPercent}
-                onChange={(e) => setDiscountPercent(Number(e.target.value))}
-                style={{ width: '80px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', textAlign: 'right', fontWeight: 'bold', fontSize: '12px' }}
-              />
+          <div style={{ backgroundColor: 'white', padding: '12px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '16px' }}>
+            <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <span style={{ fontSize: '12px', color: '#64748b' }}>Отстъпка (%):</span>
+              <input type="number" min="0" max="50" value={discountPercent} onChange={(e) => setDiscountPercent(Number(e.target.value))} style={{ width: '70px', padding: '4px', textAlign: 'right', fontSize: '12px' }} />
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', textAlign: 'right', borderTop: '1px solid #f1f5f9', paddingTop: '8px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '12px', textAlign: 'right' }}>
               <div>Междинна сума: <b>{rawSubtotal.toFixed(2)} €</b></div>
               {discountPercent > 0 && <div style={{ color: '#dc2626' }}>Отстъпка ({discountPercent}%): <b>-{discountAmount.toFixed(2)} €</b></div>}
-              <div>Нето сума: <b>{netSubtotal.toFixed(2)} €</b></div>
+              <div>Нето сума без ДДС: <b>{netSubtotal.toFixed(2)} €</b></div>
               <div>ДДС (20%): <b>{vatAmount.toFixed(2)} €</b></div>
-              <div style={{ fontSize: '16px', fontWeight: 'bold', color: '#881337', marginTop: '4px' }}>
-                Крайна сума с ДДС: {grandTotal.toFixed(2)} €
+              <div style={{ fontSize: '16px', fontWeight: 'bold', color: '#881337', marginTop: '4px', borderTop: '2px solid #881337', paddingTop: '4px' }}>
+                ОБЩО С ДДС: {grandTotal.toFixed(2)} €
               </div>
             </div>
           </div>
         )}
 
-        <div style={{ backgroundColor: '#0f172a', color: 'white', padding: '12px 16px', borderRadius: '10px', fontSize: '11px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+        <div style={{ backgroundColor: '#0f172a', color: 'white', padding: '12px', borderRadius: '8px', fontSize: '11px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div style={{ fontWeight: 'bold', fontSize: '12px', color: '#fb7185' }}>MART MEDIA OUTDOOR ADVERTISING</div>
             <div>📍 гр. Бургас, ул. „Ген. Гурко“ № 40, ет. 1</div>
@@ -351,25 +294,56 @@ export function QuoteBuilder({ billboards, onClose, onQuoteSaved }: QuoteBuilder
           </div>
         </div>
 
+      </div>
+
+      <div className="no-print" style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
         <button
-          type="submit"
-          disabled={saving || items.length === 0}
+          type="button"
+          onClick={handlePrintPdf}
           style={{
-            width: '100%',
-            backgroundColor: saving ? '#94a3b8' : '#16a34a',
+            flex: 1,
+            backgroundColor: '#0284c7',
             color: 'white',
             border: 'none',
             padding: '12px',
             borderRadius: '10px',
             fontWeight: 'bold',
             fontSize: '14px',
-            cursor: saving ? 'wait' : 'pointer',
+            cursor: 'pointer',
+            boxShadow: '0 4px 12px rgba(2, 132, 199, 0.3)'
+          }}
+        >
+          📄 Генерирай & Свали PDF оферта
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (items.length === 0) {
+              alert('Моля добавете поне една позиция преди запис!');
+              return;
+            }
+            if (onQuoteSaved) onQuoteSaved();
+            if (onClose) onClose();
+            alert('Офертата беше запазена успешно!');
+          }}
+          style={{
+            flex: 1,
+            backgroundColor: '#16a34a',
+            color: 'white',
+            border: 'none',
+            padding: '12px',
+            borderRadius: '10px',
+            fontWeight: 'bold',
+            fontSize: '14px',
+            cursor: 'pointer',
             boxShadow: '0 4px 12px rgba(22, 163, 74, 0.3)'
           }}
         >
-          {saving ? '⏳ Генериране на офертата...' : '💾 Запиши & Генерирай оферта за клиента'}
+          💾 Запиши в системата
         </button>
-      </form>
+      </div>
+
     </div>
   );
 }

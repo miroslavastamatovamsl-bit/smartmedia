@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import type { Billboard, BillboardCondition } from '../types/billboard';
 
 interface AddBillboardModalProps {
@@ -18,7 +18,7 @@ export function AddBillboardModal({ onClose, onSave }: AddBillboardModalProps) {
   const [monthlyPrice, setMonthlyPrice] = useState(800);
   const [saving, setSaving] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
     await onSave({
@@ -34,7 +34,7 @@ export function AddBillboardModal({ onClose, onSave }: AddBillboardModalProps) {
       monthlyPrice,
       otsTraffic: '20 000 авт./ден',
       visibilityDirection: 'Двустранна',
-      hasLighting: true,
+      hasLighting: true
     });
     setSaving(false);
     onClose();

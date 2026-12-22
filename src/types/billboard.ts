@@ -1,16 +1,31 @@
-export type BillboardType = 'pisa' | 'scroller' | 'megaboard' | 'citylight' | 'led' | 'facade';
-export type BillboardStatus = 'available' | 'occupied' | 'in_negotiation' | 'pending_mounting' | 'maintenance';
-export type BillboardCondition = 'excellent' | 'planned_maintenance' | 'urgent_repair';
+export type BillboardStatus = 'available' | 'occupied' | 'reserved' | 'maintenance' | 'pending_mounting' | 'in_negotiation' | (string & {});
+export type BillboardCondition = 'excellent' | 'good' | 'needs_maintenance' | 'damaged' | 'urgent_repair' | (string & {});
+export type BillboardType = 'pisa' | 'megaboard' | 'scrolling' | 'citylight' | 'wall' | (string & {});
+
+export interface LandLeaseInfo {
+  landlordName?: string;
+  landlordPhone?: string;
+  leaseStartDate?: string;
+  leaseEndDate?: string;
+  monthlyLeaseFee?: number;
+  permitNumber?: string;
+  permitEndDate?: string;
+  permitFeeStatus?: 'paid' | 'pending' | 'overdue';
+  notes?: string;
+}
 
 export interface BillboardActivity {
   id: string;
   billboardId: string;
-  type: 'inspection' | 'repair' | 'cleaning' | 'mounting' | 'unmounting';
+  type: string;
   description: string;
   performedBy: string;
   createdAt: string;
-  imageBeforeUrl?: string; // Снимка ПРЕДИ
-  imageAfterUrl?: string;  // Снимка СЛЕД
+  photos?: string[];
+  imageBeforeUrl?: string;
+  imageAfterUrl?: string;
+  costBgn?: number;
+  [key: string]: any;
 }
 
 export interface Billboard {
@@ -25,11 +40,13 @@ export interface Billboard {
   status: BillboardStatus;
   condition: BillboardCondition;
   monthlyPrice: number;
-  counterparty?: string;
   otsTraffic?: string;
   visibilityDirection?: string;
+  counterparty?: string;
+  contractEndDate?: string;
   hasLighting?: boolean;
-  availableFrom?: string;
-  imageUrl?: string;
+  facesCount?: number;
   activities?: BillboardActivity[];
+  landLease?: LandLeaseInfo;
+  [key: string]: any;
 }
