@@ -160,9 +160,10 @@ function Shell({ user }: { user: AppUser }) {
         {tab === 'technician' && (
           <>
             {map('technician', routeStops)}
-            <RouteOptimizerView billboards={billboards} onShowOnMap={setRouteStops} />
             <TechnicianView billboards={billboards} inventory={inventory}
-              onAddActivity={(a, c) => { void addActivity(a, c); }} onDeductInventory={deductInventory} />
+              canUpload={user.role !== null} performedBy={user.email || 'Демо техник'}
+              onAddActivity={(act, c) => { void addActivity(act, c); }} onDeductInventory={deductInventory} />
+            <RouteOptimizerView billboards={billboards} onShowOnMap={setRouteStops} />
           </>
         )}
         {tab === 'office' && <OfficeManagerView billboards={billboards} leads={leads} onAddLead={addLead} />}
