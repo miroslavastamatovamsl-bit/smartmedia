@@ -2,81 +2,26 @@
 <html lang="bg">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="./vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
     <title>sMartMedia — Външна Реклама</title>
-
-    <script>
-      // Прихващане на грешки ОЩЕ ПРЕДИ да се зареди React
-      window.__LOGS__ = [];
-      function recordLog(type, msg) {
-        var time = new Date().toLocaleTimeString();
-        window.__LOGS__.push({ type: type, text: String(msg), time: time });
-        var container = document.getElementById('debug-log-list');
-        if (container) {
-          var div = document.createElement('div');
-          div.style.cssText = 'padding:8px 10px;margin-bottom:6px;border-radius:6px;font-size:11px;line-height:1.4;word-break:break-all;' +
-            (type === 'error' ? 'background:rgba(225,29,72,0.25);color:#f43f5e;border-left:4px solid #e11d48;' : 'background:#1e293b;color:#38bdf8;');
-          div.innerHTML = '<span style="color:#94a3b8;margin-right:6px;">[' + time + ']</span> ' + msg;
-          container.appendChild(div);
-        }
-      }
-
-      window.onerror = function(msg, url, line, col, error) {
-        var file = (url || '').split('/').pop();
-        recordLog('error', msg + (file ? ' (' + file + ':' + line + ')' : ''));
-      };
-
-      window.addEventListener('unhandledrejection', function(event) {
-        recordLog('error', 'Unhandled Rejection: ' + (event.reason ? (event.reason.stack || event.reason) : event.reason));
-      });
-
-      var origError = console.error;
-      console.error = function() {
-        origError.apply(console, arguments);
-        var args = Array.prototype.slice.call(arguments).map(function(a) {
-          return typeof a === 'object' ? JSON.stringify(a) : String(a);
-        }).join(' ');
-        recordLog('error', args);
-      };
-    </script>
     <script type="module" crossorigin src="./assets/index-C6CV9MB9.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-Be01FTFJ.css">
   </head>
-  <body>
-    <div id="root"></div>
-
-    <!-- Автономен HTML бутон Зъбно Колело -->
-    <button id="debug-gear-btn" onclick="toggleDebugModal()" style="position:fixed;bottom:20px;right:20px;z-index:999999;width:54px;height:54px;border-radius:50%;background:#881337;color:white;border:2px solid #ffffff;box-shadow:0 4px 16px rgba(0,0,0,0.6);font-size:24px;cursor:pointer;display:flex;align-items:center;justify-content:center;">
-      ⚙️
-    </button>
-
-    <!-- Модален прозорец за детайлен лог -->
-    <div id="debug-modal" style="display:none;position:fixed;inset:0;z-index:1000000;background:rgba(15,23,42,0.97);color:#f8fafc;padding:16px;font-family:monospace;flex-direction:column;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #334155;padding-bottom:10px;">
-        <h3 style="margin:0;color:#f43f5e;font-size:15px;">⚙️ Системен Дебъг Лог (Vanilla JS)</h3>
-        <div>
-          <button onclick="clearDebugLogs()" style="background:#334155;color:white;border:none;padding:6px 10px;border-radius:4px;font-size:11px;cursor:pointer;margin-right:6px;">Изчисти</button>
-          <button onclick="toggleDebugModal()" style="background:#e11d48;color:white;border:none;padding:6px 12px;border-radius:4px;font-weight:bold;font-size:12px;cursor:pointer;">✕ Затвори</button>
-        </div>
-      </div>
-      <div id="debug-log-list" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;"></div>
+  <body style="margin:0; background-color:#0f172a; color:white; font-family:sans-serif;">
+    
+    <!-- Тестова лента: Показва дали HTML файлът изобщо се зарежда от GitHub -->
+    <div style="background:#881337; color:white; padding:12px; text-align:center; font-weight:bold; font-size:14px; border-bottom:2px solid white;">
+      🚀 sMartMedia Тестов Сървър: HTML е зареден успешно!
     </div>
 
-    <script>
-      function toggleDebugModal() {
-        var modal = document.getElementById('debug-modal');
-        modal.style.display = (modal.style.display === 'none' || !modal.style.display) ? 'flex' : 'none';
-      }
-      function clearDebugLogs() {
-        window.__LOGS__ = [];
-        var container = document.getElementById('debug-log-list');
-        if (container) container.innerHTML = '';
-      }
-    </script>
+    <div id="root"></div>
+
+    <button onclick="alert('Зъбното колело работи!')" style="position:fixed;bottom:20px;right:20px;z-index:999999;width:54px;height:54px;border-radius:50%;background:#881337;color:white;border:2px solid #ffffff;box-shadow:0 4px 16px rgba(0,0,0,0.6);font-size:24px;cursor:pointer;display:flex;align-items:center;justify-content:center;">
+      ⚙️
+    </button>
 
   </body>
 </html>
