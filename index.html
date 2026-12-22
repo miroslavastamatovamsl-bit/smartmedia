@@ -8,13 +8,39 @@
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
     <title>sMartMedia — Външна Реклама</title>
-    <!-- Мобилна конзола Eruda -->
+    <!-- Безопасно зареждане на Eruda DevTools -->
     <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
-    <script>eruda.init();</script>
+    <script>
+      try {
+        if (typeof eruda !== 'undefined') {
+          eruda.init();
+        }
+      } catch (e) {
+        console.error("Eruda init error:", e);
+      }
+    </script>
     <script type="module" crossorigin src="./assets/index-CyTv1sQm.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-vh-t_kPv.css">
   </head>
   <body style="margin:0; background-color:#0f172a; color:white;">
     <div id="root"></div>
+
+    <!-- Инлайн резервен дебъг елемент -->
+    <script>
+      (function() {
+        var btn = document.createElement('button');
+        btn.innerHTML = '⚙️ Debug';
+        btn.style.cssText = 'position:fixed;bottom:15px;left:15px;z-index:9999999;background:#881337;color:white;padding:10px 14px;border-radius:20px;font-weight:bold;font-size:13px;border:2px solid white;box-shadow:0 4px 12px rgba(0,0,0,0.5);';
+        btn.onclick = function() {
+          if (typeof eruda !== 'undefined') {
+            eruda.show();
+          } else {
+            alert("Eruda не успя да се зареди от CDN. Презаредете с ?v=" + Date.now());
+          }
+        };
+        document.documentElement.appendChild(btn);
+      })();
+    </script>
+
   </body>
 </html>
