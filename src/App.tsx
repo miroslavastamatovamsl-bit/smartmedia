@@ -1,232 +1,180 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Map as BillboardMap } from './components/Map';
+import { ClientPortalView } from './components/ClientPortalView';
+import { DashboardView } from './components/DashboardView';
+import { Dashboard } from './components/Dashboard';
+import { WorkOrdersList, type WorkOrder } from './components/WorkOrdersList';
+import { DesignerView } from './components/DesignerView';
+import { TechnicianView } from './components/TechnicianView';
+import { RouteOptimizerView } from './components/RouteOptimizerView';
+import { OfficeManagerView, type Lead } from './components/OfficeManagerView';
 import { FinanceView } from './components/FinanceView';
 import { CampaignsView } from './components/CampaignsView';
-import MapView from './components/MapView';
-import type { Billboard } from './types/billboard';
-import { getOfflineQueue } from './lib/offlineQueue';
+import { ClientContractsView } from './components/ClientContractsView';
+import { LandLeaseManagerView } from './components/LandLeaseManagerView';
+import { InventoryView } from './components/InventoryView';
+import { QuoteBuilder } from './components/QuoteBuilder';
+import { AuthGate, type AppRole, type AppUser } from './components/AuthGate';
+import { supabase } from './lib/supabase';
+import type { Billboard, BillboardActivity, BillboardCondition } from './types/billboard';
+import type { InventoryItem } from './types/inventory';
+import type { RouteStop } from './utils/routeOptimizer';
+import type { UserRole } from './types/user';
+
+const demo = (id: string, code: string, address: string, city: string, type: string, size: string,
+  lat: number, lng: number, status: string, monthlyPrice: number): Billboard =>
+  ({ id, code, title: `${code} · ${city}`, address, city, type, size, lat, lng, status, condition: 'good', monthlyPrice });
+
+const DEMO_BILLBOARDS: Billboard[] = [
+  demo('b-1', 'BS-001', 'бул. Стефан Стамболов (вход от София)', 'Бургас', 'pisa', '4x3', 42.5251, 27.4563, 'occupied', 850),
+  demo('b-2', 'BS-002', 'Път Бургас - Созопол (кръгово Юг)', 'Бургас', 'megaboard', '8x3', 42.4735, 27.4589, 'available', 1400),
+  demo('b-3', 'BS-003', 'к.к. Слънчев бряг (главен вход)', 'Несебър', 'pisa', '4x3', 42.6931, 27.7082, 'available', 950)
+];
+
+const now = () => new Date().toISOString();
+
+const DEMO_INVENTORY: InventoryItem[] = [
+  { id: 'i-1', code: 'VIN-4x3', name: 'Винил 4×3', category: 'material', quantity: 12, unit: 'бр.', condition: 'new', updatedAt: now() },
+  { id: 'i-2', code: 'LED-50', name: 'LED прожектор 50W', category: 'equipment', quantity: 8, unit: 'бр.', condition: 'new', updatedAt: now() }
+];
+
+const MENU = [
+  ['map', '🗺️ Клиент (Портал и Карта)'],
+  ['admin', '📊 Администратор (Kanban)'],
+  ['designer', '🎨 Дизайнер'],
+  ['technician', '🔧 Техник'],
+  ['office', '🗂️ Офис мениджър'],
+  ['finance', '💳 Финанси и клиенти'],
+  ['campaigns', '🖨️ Кампании и печат'],
+  ['contracts', '📄 Договори'],
+  ['leases', '🏛️ Наеми и разрешителни'],
+  ['inventory', '📦 Склад и автомобили'],
+  ['quotes', '🧾 Оферти'],
+  ['activity', '📈 Табло и дейности'],
+  ['schema', '🗄️ DB схема']
+];
+
+const TABLES = 'billboards, bookings, design_tasks, maintenance_tasks, activities, permits_and_leases, quotes, quote_items, clients, proforma_invoices, ppp_records, campaigns, inventory, profiles';
+
+const ROLE_MENU: Record<AppRole, string[]> = {
+  client: ['map'],
+  admin: MENU.map(([id]) => id),
+  office_manager: ['map', 'office', 'finance', 'campaigns', 'contracts', 'leases', 'inventory', 'quotes', 'activity'],
+  designer: ['map', 'designer', 'campaigns'],
+  technician: ['map', 'technician', 'inventory', 'activity']
+};
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<string>('map');
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
-  const [showDebugModal, setShowDebugModal] = useState<boolean>(false);
+  return <AuthGate>{user => <Shell user={user} />}</AuthGate>;
+}
 
-  const defaultBillboards: Billboard[] = [
-    { 
-      id: 'b-1', 
-      code: 'BS-001', 
-      title: 'Билборд BS-001 (Стефан Стамболов)',
-      address: 'бул. Стефан Стамболов (вход от София)', 
-      city: 'Бургас', 
-      type: 'Pisa', 
-      size: '4x3', 
-      lat: 42.5251, 
-      lng: 27.4563, 
-      status: 'occupied', 
-      condition: 'good',
-      monthlyPrice: 850 
-    },
-    { 
-      id: 'b-2', 
-      code: 'BS-002', 
-      title: 'Мегаборд BS-002 (Созопол)',
-      address: 'Път Бургас - Созопол (кръгово Юг)', 
-      city: 'Бургас', 
-      type: 'Megaboard', 
-      size: '8x3', 
-      lat: 42.4735, 
-      lng: 27.4589, 
-      status: 'free', 
-      condition: 'good',
-      monthlyPrice: 1400 
-    },
-    { 
-      id: 'b-3', 
-      code: 'BS-003', 
-      title: 'Билборд BS-003 (Слънчев бряг)',
-      address: 'к.к. Слънчев бряг (главен вход)', 
-      city: 'Несебър', 
-      type: 'Pisa', 
-      size: '4x3', 
-      lat: 42.6931, 
-      lng: 27.7082, 
-      status: 'free', 
-      condition: 'good',
-      monthlyPrice: 950 
+function Shell({ user }: { user: AppUser }) {
+  const allowed = user.role ? ROLE_MENU[user.role] : null;
+  const menu = allowed ? MENU.filter(([id]) => allowed.includes(id)) : MENU;
+  const [tab, setTab] = useState('map');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [billboards, setBillboards] = useState<Billboard[]>(DEMO_BILLBOARDS);
+  const [inventory, setInventory] = useState<InventoryItem[]>(DEMO_INVENTORY);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+  const [routeStops, setRouteStops] = useState<RouteStop[]>([]);
+
+  useEffect(() => {
+    supabase.from('billboards').select('*').then(({ data }) => {
+      if (!data?.length) return;
+      setBillboards(data.map(r => ({
+        ...demo(r.id, r.code, r.address, r.city, String(r.type).toLowerCase(), r.size,
+          Number(r.lat), Number(r.lng), r.status === 'free' ? 'available' : r.status, Number(r.monthly_price)),
+      })));
+    });
+  }, []);
+
+  const updateBillboard = async (id: string, updates: Partial<Billboard>) => {
+    setBillboards(list => list.map(b => (b.id === id ? { ...b, ...updates } : b)));
+    if (updates.status) {
+      await supabase.from('billboards')
+        .update({ status: updates.status === 'available' ? 'free' : updates.status })
+        .eq('id', id);
     }
-  ];
-
-  const pendingQueueCount = getOfflineQueue().length;
-
-  const navItems = [
-    { id: 'map', label: '1. Клиент (Портал & Карта)', icon: '🗺️', desc: 'Търсене & резервация на билбордове' },
-    { id: 'admin', label: '2. Администратор (Kanban & Склад)', icon: '📊', desc: 'Управление на договори & наличности' },
-    { id: 'designer', label: '3. Дизайнер (Предпечат & Визии)', icon: '🎨', desc: 'Качване на визии & одобрения' },
-    { id: 'technician', label: '4. Техник (Мобилен терен)', icon: '🔧', desc: 'Маршрути, монтаж & фото-отчети' },
-    { id: 'finance', label: '5. Финанси & Клиенти', icon: '💳', desc: 'Фактури, плащания & CRM' },
-    { id: 'campaigns', label: '6. Кампании & Печат', icon: '🖨️', desc: 'Печатни поръчки & график' },
-    { id: 'schema', label: '7. DB Схема (PostgreSQL / Supabase)', icon: '🗄️', desc: 'База данни & системни структури' }
-  ];
-
-  const selectTab = (id: string) => {
-    setActiveTab(id);
-    setIsSidebarOpen(false); // Автоматично скриване на панела след избор
   };
 
-  return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#f8fafc', fontFamily: 'sans-serif', position: 'relative' }}>
-      
-      {/* 1. Горен главен панел (Header) */}
-      <header style={{ backgroundColor: '#881337', color: 'white', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 2px 4px rgba(0,0,0,0.1)', position: 'sticky', top: 0, zIndex: 40 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          {/* Бутон за отваряне на Пълния Навигационен Панел */}
-          <button 
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            style={{ backgroundColor: 'rgba(255,255,255,0.2)', border: '1px solid rgba(255,255,255,0.3)', color: 'white', padding: '8px 14px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}
-          >
-            ☰ {isSidebarOpen ? 'Затвори Меню' : 'Пълен Навигационен Панел'}
-          </button>
-          
-          <h1 style={{ margin: 0, fontSize: '18px', fontWeight: 'bold' }}>
-            📡 SmartMedia ERP — Бургас
-          </h1>
-        </div>
+  const addBillboard = async (b: Omit<Billboard, 'id'>) => {
+    setBillboards(list => [...list, { ...b, id: `b-${Date.now()}` } as Billboard]);
+  };
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          {pendingQueueCount > 0 && (
-            <span style={{ backgroundColor: '#f59e0b', color: 'black', padding: '2px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 'bold' }}>
-              ⏳ {pendingQueueCount} офлайн
-            </span>
-          )}
-          <button 
-            onClick={() => setShowDebugModal(true)}
-            style={{ backgroundColor: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', color: 'white', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', fontSize: '13px' }}
-          >
-            ⚙️ Дебъг
-          </button>
-        </div>
+  const addActivity = async (act: Omit<BillboardActivity, 'id' | 'createdAt'>, condition: BillboardCondition) => {
+    const entry = { ...act, id: `a-${Date.now()}`, createdAt: now() } as BillboardActivity;
+    setBillboards(list => list.map(b => (b.id === entry.billboardId
+      ? { ...b, condition, activities: [entry, ...(b.activities ?? [])] }
+      : b)));
+  };
+
+  const deductInventory = (itemId: string, quantity: number) => {
+    setInventory(list => list.map(i => (i.id === itemId
+      ? { ...i, quantity: Math.max(0, i.quantity - quantity), updatedAt: now() }
+      : i)));
+  };
+
+  const addLead = (lead: Lead) => setLeads(list => [lead, ...list]);
+
+  const map = (role: UserRole, stops?: RouteStop[]) => (
+    <div style={{ height: '65vh', minHeight: 360, borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
+      <BillboardMap billboards={billboards} userRole={role} inventory={inventory} routeStops={stops}
+        onSaveNewBillboard={addBillboard} onUpdateBillboard={updateBillboard}
+        onAddActivity={addActivity} onDeductInventory={deductInventory} />
+    </div>
+  );
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#f8fafc', color: '#0f172a', fontFamily: 'sans-serif' }}>
+      <header style={{ background: '#881337', color: 'white', padding: 12, display: 'flex', gap: 12, alignItems: 'center', position: 'sticky', top: 0, zIndex: 2000 }}>
+        <button onClick={() => setMenuOpen(o => !o)} style={{ padding: '8px 14px', borderRadius: 8 }}>☰ Меню</button>
+        <b style={{ flex: 1 }}>SmartMedia ERP — Бургас</b>
+        <button onClick={user.exit} title={user.email} style={{ padding: '8px 12px', borderRadius: 8 }}>{user.role ? 'Изход' : 'Вход'}</button>
       </header>
 
-      {/* 2. Изскачащ Покриващ Панел с Всички Менюта (Drawer) — Появява се само при избор */}
-      {isSidebarOpen && (
-        <div 
-          onClick={() => setIsSidebarOpen(false)}
-          style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.6)', backdropFilter: 'blur(3px)', zIndex: 50, display: 'flex' }}
-        >
-          <aside 
-            onClick={e => e.stopPropagation()}
-            style={{ width: '320px', maxWidth: '85vw', backgroundColor: '#0f172a', color: 'white', height: '100%', padding: '24px 16px', display: 'flex', flexDirection: 'column', gap: '8px', boxShadow: '4px 0 25px rgba(0,0,0,0.3)', overflowY: 'auto' }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', paddingBottom: '12px', borderBottom: '1px solid #334155' }}>
-              <div style={{ fontWeight: 'bold', fontSize: '14px', color: '#94a3b8', textTransform: 'uppercase' }}>
-                📋 Пълен Списък с Менюта
-              </div>
-              <button onClick={() => setIsSidebarOpen(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '20px', cursor: 'pointer' }}>✕</button>
-            </div>
-
-            {navItems.map(item => {
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => selectTab(item.id)}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    gap: '4px',
-                    width: '100%',
-                    padding: '12px 14px',
-                    borderRadius: '10px',
-                    border: isActive ? '2px solid #f43f5e' : '1px solid #1e293b',
-                    backgroundColor: isActive ? '#881337' : '#1e293b',
-                    color: 'white',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  <div style={{ fontWeight: 'bold', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span>{item.icon}</span>
-                    <span>{item.label}</span>
-                  </div>
-                  <div style={{ fontSize: '11px', color: isActive ? '#fecdd3' : '#94a3b8', marginLeft: '24px' }}>
-                    {item.desc}
-                  </div>
-                </button>
-              );
-            })}
-
-            <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid #334155', fontSize: '11px', color: '#94a3b8' }}>
-              📍 Бургас & Черноморие ERP v2.4<br/>
-              ⚡ Пълна синхронизация с Supabase
-            </div>
-          </aside>
-        </div>
+      {menuOpen && (
+        <nav style={{ position: 'fixed', top: 58, bottom: 0, left: 0, width: 280, maxWidth: '85vw', overflowY: 'auto', background: '#0f172a', padding: 12, zIndex: 2000 }}>
+          {menu.map(([id, label]) => (
+            <button key={id} onClick={() => { setTab(id); setMenuOpen(false); }}
+              style={{ display: 'block', width: '100%', textAlign: 'left', padding: 12, marginBottom: 6, borderRadius: 8, border: 'none', color: 'white', background: tab === id ? '#881337' : '#1e293b' }}>
+              {label}
+            </button>
+          ))}
+        </nav>
       )}
 
-      {/* 3. Основна Работна Зона */}
-      <main style={{ padding: '20px 12px', maxWidth: '1200px', margin: '0 auto' }}>
-        
-        {/* Модул 1: Интерактивна Карта */}
-        {activeTab === 'map' && <MapView billboards={defaultBillboards} />}
-
-        {/* Модул 2: Администратор */}
-        {activeTab === 'admin' && (
-          <div style={{ backgroundColor: 'white', padding: '24px', borderRadius: '12px', border: '1px solid #cbd5e1' }}>
-            <h2 style={{ color: '#881337', marginTop: 0 }}>📊 Администраторски панел (Kanban & Склад)</h2>
-            <p style={{ color: '#64748b' }}>Управление на договори, наличности на билбордове и канбан статус на поръчките.</p>
-          </div>
+      <main style={{ padding: 12, maxWidth: 1200, margin: '0 auto' }}>
+        {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={addLead} /></>}
+        {tab === 'admin' && (
+          <>
+            <DashboardView billboards={billboards} userRole="admin"
+              onNavigateToMap={() => setTab('map')} onNavigateToUrgent={() => setTab('activity')}
+              onNavigateToRoute={() => setTab('technician')} />
+            {map('admin')}
+            <WorkOrdersList workOrders={workOrders}
+              onUpdateStatus={(id, status) => setWorkOrders(list => list.map(o => (o.id === id ? { ...o, status } : o)))} />
+          </>
         )}
-
-        {/* Модул 3: Дизайнер */}
-        {activeTab === 'designer' && (
-          <div style={{ backgroundColor: 'white', padding: '24px', borderRadius: '12px', border: '1px solid #cbd5e1' }}>
-            <h2 style={{ color: '#881337', marginTop: 0 }}>🎨 Дизайнерски модул (Предпечат & Визии)</h2>
-            <p style={{ color: '#64748b' }}>Качване на рекламните графики, валидация на резолюция и профили за печат.</p>
-          </div>
+        {tab === 'designer' && <DesignerView billboards={billboards} />}
+        {tab === 'technician' && (
+          <>
+            {map('technician', routeStops)}
+            <RouteOptimizerView billboards={billboards} onShowOnMap={setRouteStops} />
+            <TechnicianView billboards={billboards} inventory={inventory}
+              onAddActivity={(a, c) => { void addActivity(a, c); }} onDeductInventory={deductInventory} />
+          </>
         )}
-
-        {/* Модул 4: Техник */}
-        {activeTab === 'technician' && (
-          <div style={{ backgroundColor: 'white', padding: '24px', borderRadius: '12px', border: '1px solid #cbd5e1' }}>
-            <h2 style={{ color: '#881337', marginTop: 0 }}>🔧 Мобилен панел за Техници (Терен)</h2>
-            <p style={{ color: '#64748b' }}>Маршрути за монтаж/демонтаж, качване на фото-отчети и GPS потвърждение.</p>
-          </div>
-        )}
-
-        {/* Модул 5: Финанси */}
-        {activeTab === 'finance' && <FinanceView />}
-
-        {/* Модул 6: Кампании & Печат */}
-        {activeTab === 'campaigns' && <CampaignsView billboards={defaultBillboards} />}
-
-        {/* Модул 7: DB Схема */}
-        {activeTab === 'schema' && (
-          <div style={{ backgroundColor: 'white', padding: '24px', borderRadius: '12px', border: '1px solid #cbd5e1' }}>
-            <h2 style={{ color: '#881337', marginTop: 0 }}>🗄️ База данни & Supabase Схема</h2>
-            <p style={{ color: '#64748b' }}>Преглед на SQL структурите (`billboards`, `campaigns`, `work_orders`).</p>
-          </div>
-        )}
-
+        {tab === 'office' && <OfficeManagerView billboards={billboards} leads={leads} onAddLead={addLead} />}
+        {tab === 'finance' && <FinanceView />}
+        {tab === 'campaigns' && <CampaignsView billboards={billboards} />}
+        {tab === 'contracts' && <ClientContractsView billboards={billboards} />}
+        {tab === 'leases' && <LandLeaseManagerView billboards={billboards} onUpdateBillboard={updateBillboard} />}
+        {tab === 'inventory' && <InventoryView items={inventory} onUpdateItems={setInventory} />}
+        {tab === 'quotes' && <QuoteBuilder billboards={billboards} onClose={() => setTab('map')} />}
+        {tab === 'activity' && <Dashboard billboards={billboards} onAddActivity={addActivity} />}
+        {tab === 'schema' && <p>Таблици в Supabase: {TABLES}.</p>}
       </main>
-
-      {/* 4. Модален прозорец за Дебъг ⚙️ */}
-      {showDebugModal && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 100, padding: '20px' }}>
-          <div style={{ backgroundColor: 'white', borderRadius: '12px', width: '100%', maxWidth: '500px', padding: '24px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h3 style={{ margin: 0, color: '#881337' }}>⚙️ Дебъг & Диагностика</h3>
-              <button onClick={() => setShowDebugModal(false)} style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer' }}>✕</button>
-            </div>
-            <div style={{ fontSize: '13px', color: '#334155' }}>
-              🌐 Мрежово състояние: <b>{navigator.onLine ? '🟢 Онлайн' : '🔴 Офлайн'}</b><br/>
-              📦 Чакащи записи: <b>{pendingQueueCount} бр.</b>
-            </div>
-            <button onClick={() => setShowDebugModal(false)} style={{ marginTop: '16px', backgroundColor: '#cbd5e1', border: 'none', padding: '8px 16px', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}>Затвори</button>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 }
