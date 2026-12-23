@@ -6,6 +6,7 @@ import { Dashboard } from './components/Dashboard';
 import { WorkOrdersList, type WorkOrder } from './components/WorkOrdersList';
 import { DesignerView } from './components/DesignerView';
 import { TechnicianView } from './components/TechnicianView';
+import type { NewObject } from './components/AddObjectForm';
 import { RouteOptimizerView } from './components/RouteOptimizerView';
 import { OfficeManagerView, type Lead } from './components/OfficeManagerView';
 import { FinanceView } from './components/FinanceView';
@@ -89,6 +90,18 @@ function Shell({ user }: { user: AppUser }) {
     });
   }, []);
 
+  const [picked, setPicked] = useState<{ id: string; at: number } | null>(null);
+
+  const addObject = async (o: NewObject) => {
+    const id = crypto.randomUUID();
+    if (user.role) {
+      const { error } = await supabase.from('billboards').insert([{ id, ...o, status: 'free', monthly_price: 0 }]);
+      if (error) throw error;
+    }
+    setBillboards(list => [...list, demo(id, o.code, o.address, o.city, o.type.toLowerCase(), o.size, o.lat, o.lng, 'available', 0)]);
+    return id;
+  };
+
   const updateBillboard = async (id: string, updates: Partial<Billboard>) => {
     setBillboards(list => list.map(b => (b.id === id ? { ...b, ...updates } : b)));
     if (updates.status) {
@@ -117,9 +130,9 @@ function Shell({ user }: { user: AppUser }) {
 
   const addLead = (lead: Lead) => setLeads(list => [lead, ...list]);
 
-  const map = (role: UserRole, stops?: RouteStop[]) => (
+  const map = (role: UserRole, stops?: RouteStop[], onSelect?: (b: Billboard) => void) => (
     <div style={{ height: '65vh', minHeight: 360, borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
-      <BillboardMap billboards={billboards} userRole={role} inventory={inventory} routeStops={stops}
+      <BillboardMap billboards={billboards} userRole={role} inventory={inventory} routeStops={stops} onSelect={onSelect}
         onSaveNewBillboard={addBillboard} onUpdateBillboard={updateBillboard}
         onAddActivity={addActivity} onDeductInventory={deductInventory} />
     </div>
@@ -159,9 +172,9 @@ function Shell({ user }: { user: AppUser }) {
         {tab === 'designer' && <DesignerView billboards={billboards} />}
         {tab === 'technician' && (
           <>
-            {map('technician', routeStops)}
+            {map('technician', routeStops, b => setPicked({ id: b.id, at: Date.now() }))}
             <TechnicianView billboards={billboards} inventory={inventory}
-              canUpload={user.role !== null} performedBy={user.email || 'Демо техник'} canDelete={user.role === 'admin'}
+              canUpload={user.role !== null} performedBy={user.email || 'Демо техник'} canDelete={user.role === 'admin'} picked={picked} onAddObject={addObject}
               onAddActivity={(act, c) => { void addActivity(act, c); }} onDeductInventory={deductInventory} />
             <RouteOptimizerView billboards={billboards} onShowOnMap={setRouteStops} />
           </>

@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import type { Billboard, BillboardCondition } from '../types/billboard';
 import type { InventoryItem } from '../types/inventory';
 import { supabase } from '../lib/supabase';
@@ -6,12 +6,15 @@ import { calculateDistanceKm } from '../utils/routeOptimizer';
 import { uploadPhoto } from '../lib/uploadPhoto';
 import { PhotoField, type Photo } from './PhotoField';
 import { ReportHistory } from './ReportHistory';
+import { AddObjectForm, type NewObject } from './AddObjectForm';
 
 interface TechnicianViewProps {
   billboards: Billboard[];
   inventory: InventoryItem[];
   canUpload: boolean;
   canDelete: boolean;
+  picked: { id: string; at: number } | null; // избор от картата
+  onAddObject: (object: NewObject) => Promise<string>;
   performedBy: string;
   onAddActivity: (activity: any, newCondition: BillboardCondition) => void;
   onDeductInventory: (itemId: string, quantity: number) => void;
@@ -28,7 +31,7 @@ const card = { background: 'white', border: '1px solid #cbd5e1', borderRadius: 1
 const field = { display: 'block', width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 16 } as const;
 const action = { flex: 1, textAlign: 'center', padding: 12, borderRadius: 8, fontWeight: 'bold', textDecoration: 'none', color: 'white', border: 'none', cursor: 'pointer' } as const;
 
-export function TechnicianView({ billboards, inventory, canUpload, canDelete, performedBy, onAddActivity, onDeductInventory }: TechnicianViewProps) {
+export function TechnicianView({ billboards, inventory, canUpload, canDelete, picked, onAddObject, performedBy, onAddActivity, onDeductInventory }: TechnicianViewProps) {
   const [selectedId, setSelectedId] = useState('');
   const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [work, setWork] = useState<keyof typeof WORK>('mounting');
@@ -41,6 +44,8 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pe
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [version, setVersion] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const pickerRef = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
     if (!('geolocation' in navigator)) return;
@@ -55,13 +60,20 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pe
   const selected = billboards.find(b => b.id === selectedId);
   // Смяната на обекта изчиства снимките, за да не попаднат към друг билборд
   const selectObject = (id: string) => {
-    if (id === selectedId) return;
+    if (id === selectedId || busy) return;
+    if ((before || after) && !window.confirm('Има незаписани снимки. Да ги изчистя ли?')) return;
     setSelectedId(id);
     setBefore(null);
     setAfter(null);
     setNote('');
     setMessage('');
   };
+
+  useEffect(() => {
+    if (!picked) return;
+    selectObject(picked.id);
+    pickerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [picked]);
 
   const distance = (b: Billboard) => (position ? calculateDistanceKm(position.lat, position.lng, b.lat, b.lng) : null);
   const selectedKm = selected ? distance(selected) : null;
@@ -120,7 +132,7 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pe
       <h2 style={{ color: '#881337', fontSize: 18 }}>👷 Отчет за обект</h2>
       {!position && <p style={{ fontSize: 13, color: '#64748b' }}>Разрешете достъпа до местоположението, за да виждате разстоянията.</p>}
 
-      <select aria-label="Избор на обект" style={{ ...field, marginBottom: 12, borderColor: '#881337' }}
+      <select ref={pickerRef} aria-label="Избор на обект" style={{ ...field, marginBottom: 12, borderColor: '#881337', scrollMarginTop: 70 }}
         value={selectedId} disabled={busy} onChange={e => selectObject(e.target.value)}>
         <option value="">— Изберете обект —</option>
         {billboards.map(b => {
@@ -128,6 +140,13 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pe
           return <option key={b.id} value={b.id}>{b.code} · {b.address}{km !== null && ` · ${km.toFixed(1)} км`}</option>;
         })}
       </select>
+
+      {adding ? (
+        <AddObjectForm position={position} onSave={onAddObject}
+          onDone={id => { setAdding(false); if (id) selectObject(id); }} />
+      ) : (
+        <button type="button" onClick={() => setAdding(true)} style={{ ...action, width: '100%', marginBottom: 12, background: '#166534' }}>➕ Нов обект</button>
+      )}
 
       {selected && (
         <div style={card}>

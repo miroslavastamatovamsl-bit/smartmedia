@@ -13,6 +13,7 @@ interface MapProps {
   userRole: UserRole;
   inventory: InventoryItem[];
   routeStops?: RouteStop[];
+  onSelect?: (b: Billboard) => void; // ако е подаден, заменя страничния панел
   onSaveNewBillboard: (b: Omit<Billboard, 'id'>) => Promise<void>;
   onUpdateBillboard: (id: string, updates: Partial<Billboard>) => Promise<void>;
   onAddActivity: (act: Omit<BillboardActivity, 'id' | 'createdAt'>, newCondition: BillboardCondition) => Promise<void>;
@@ -24,6 +25,7 @@ export function Map({
   userRole,
   inventory,
   routeStops,
+  onSelect,
   onSaveNewBillboard,
   onUpdateBillboard,
   onAddActivity,
@@ -72,7 +74,8 @@ export function Map({
       );
 
       circle.on('click', () => {
-        setSelectedBillboard(b);
+        if (onSelect) onSelect(b);
+        else setSelectedBillboard(b);
       });
     });
 
@@ -101,7 +104,7 @@ export function Map({
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div id="map-container" style={{ width: '100%', height: '100%' }} />
 
-      {userRole === 'admin' && (
+      {userRole === 'admin' && !onSelect && (
         <button
           onClick={() => setIsAddModalOpen(true)}
           style={{
