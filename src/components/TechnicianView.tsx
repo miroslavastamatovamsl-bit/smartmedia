@@ -15,6 +15,7 @@ interface TechnicianViewProps {
   canDelete: boolean;
   picked: { id: string; at: number } | null; // избор от картата
   onAddObject: (object: NewObject) => Promise<string>;
+  onDeleteObject: (id: string) => Promise<void>;
   performedBy: string;
   onAddActivity: (activity: any, newCondition: BillboardCondition) => void;
   onDeductInventory: (itemId: string, quantity: number) => void;
@@ -31,7 +32,7 @@ const card = { background: 'white', border: '1px solid #cbd5e1', borderRadius: 1
 const field = { display: 'block', width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 16 } as const;
 const action = { flex: 1, textAlign: 'center', padding: 12, borderRadius: 8, fontWeight: 'bold', textDecoration: 'none', color: 'white', border: 'none', cursor: 'pointer' } as const;
 
-export function TechnicianView({ billboards, inventory, canUpload, canDelete, picked, onAddObject, performedBy, onAddActivity, onDeductInventory }: TechnicianViewProps) {
+export function TechnicianView({ billboards, inventory, canUpload, canDelete, picked, onAddObject, onDeleteObject, performedBy, onAddActivity, onDeductInventory }: TechnicianViewProps) {
   const [selectedId, setSelectedId] = useState('');
   const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [work, setWork] = useState<keyof typeof WORK>('mounting');
@@ -74,6 +75,23 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pi
     selectObject(picked.id);
     pickerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [picked]);
+
+  const deleteObject = async (b: Billboard) => {
+    if (!window.confirm(`Да се изтрие ли окончателно обект ${b.code} (${b.address})?`)) return;
+    setMessage('');
+    try {
+      await onDeleteObject(b.id);
+      setSelectedId('');
+      setBefore(null);
+      setAfter(null);
+      setNote('');
+    } catch (problem) {
+      const linked = (problem as { code?: string }).code === '23503';
+      window.alert(linked
+        ? 'Обектът има отчети или други записи. Първо изтрийте отчетите от историята му.'
+        : 'Обектът не беше изтрит. Проверете връзката и правата си.');
+    }
+  };
 
   const distance = (b: Billboard) => (position ? calculateDistanceKm(position.lat, position.lng, b.lat, b.lng) : null);
   const selectedKm = selected ? distance(selected) : null;
@@ -142,7 +160,7 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pi
       </select>
 
       {adding ? (
-        <AddObjectForm position={position} onSave={onAddObject}
+        <AddObjectForm codes={billboards.map(b => b.code)} position={position} onSave={onAddObject}
           onDone={id => { setAdding(false); if (id) selectObject(id); }} />
       ) : (
         <button type="button" onClick={() => setAdding(true)} style={{ ...action, width: '100%', marginBottom: 12, background: '#166534' }}>➕ Нов обект</button>
@@ -158,6 +176,12 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pi
             <a style={{ ...action, background: '#0e7490' }} target="_blank" rel="noreferrer"
               href={`https://waze.com/ul?ll=${selected.lat},${selected.lng}&navigate=yes`}>Waze</a>
           </div>
+          {canDelete && (
+            <button type="button" disabled={busy} onClick={() => void deleteObject(selected)}
+              style={{ marginTop: 12, padding: '8px 12px', borderRadius: 8, border: '1px solid #b91c1c', background: 'white', color: '#b91c1c' }}>
+              🗑️ Изтрий обекта
+            </button>
+          )}
         </div>
       )}
 

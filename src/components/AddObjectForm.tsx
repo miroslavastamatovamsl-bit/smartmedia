@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { REGIONS, nextCode } from '../lib/objectCode';
 
 export interface NewObject {
   code: string;
@@ -14,13 +15,14 @@ const field = { display: 'block', width: '100%', boxSizing: 'border-box', paddin
 const button = { padding: 12, borderRadius: 8, border: '1px solid #881337', background: 'white', color: '#881337', fontWeight: 'bold' } as const;
 
 interface Props {
+  codes: string[]; // вече заетите кодове
   position: { lat: number; lng: number } | null;
   onSave: (object: NewObject) => Promise<string>; // връща id на новия обект
   onDone: (id: string | null) => void;
 }
 
-export function AddObjectForm({ position, onSave, onDone }: Props) {
-  const [values, setValues] = useState({ code: '', address: '', city: 'Бургас', type: 'Pisa', size: '4x3', lat: '', lng: '' });
+export function AddObjectForm({ codes, position, onSave, onDone }: Props) {
+  const [values, setValues] = useState({ region: 'BS', address: '', city: 'Бургас', type: 'Pisa', size: '4x3', lat: '', lng: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (key: keyof typeof values) => (e: { target: { value: string } }) => setValues(v => ({ ...v, [key]: e.target.value }));
@@ -35,21 +37,35 @@ export function AddObjectForm({ position, onSave, onDone }: Props) {
     }
     setBusy(true);
     setError('');
-    try {
-      onDone(await onSave({ ...values, code: values.code.trim().toUpperCase(), address: values.address.trim(), lat, lng }));
-    } catch (problem) {
-      const duplicate = (problem as { code?: string }).code === '23505';
-      setError(duplicate ? 'Вече има обект с този код.' : 'Обектът не беше записан. Проверете връзката и правата си.');
-      setBusy(false);
+    const { region, city, type, size } = values;
+    // Ако друг потребител вече е взел номера, пробваме следващия
+    for (let skip = 0; skip < 5; skip++) {
+      try {
+        const code = nextCode(region, codes, skip);
+        onDone(await onSave({ code, city: city.trim(), type, size, address: values.address.trim(), lat, lng }));
+        return;
+      } catch (problem) {
+        if ((problem as { code?: string }).code !== '23505') break;
+      }
     }
+    setError('Обектът не беше записан. Проверете връзката и правата си.');
+    setBusy(false);
   };
 
   return (
     <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 10, border: '2px solid #881337', borderRadius: 12, padding: 12, marginBottom: 12, background: 'white' }}>
       <b>➕ Нов обект</b>
-      <input style={field} required placeholder="Код (напр. BS-004)" value={values.code} onChange={set('code')} />
+      <select aria-label="Област" style={field} value={values.region}
+        onChange={e => {
+          const region = e.target.value;
+          const name = REGIONS.find(([code]) => code === region)?.[1].replace(/ \(.*\)/, '') ?? '';
+          setValues(v => ({ ...v, region, city: name }));
+        }}>
+        {REGIONS.map(([code, name]) => <option key={code} value={code}>{code} · {name}</option>)}
+      </select>
+      <div>Код на обекта: <b>{nextCode(values.region, codes)}</b> (генерира се автоматично)</div>
       <input style={field} required placeholder="Адрес" value={values.address} onChange={set('address')} />
-      <input style={field} required placeholder="Град" value={values.city} onChange={set('city')} />
+      <input style={field} required placeholder="Населено място" value={values.city} onChange={set('city')} />
       <select style={field} value={values.type} onChange={set('type')}>
         <option value="Pisa">Пиза</option>
         <option value="Megaboard">Мегаборд</option>

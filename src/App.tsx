@@ -102,6 +102,13 @@ function Shell({ user }: { user: AppUser }) {
     return id;
   };
 
+  const deleteObject = async (id: string) => {
+    const { data, error } = await supabase.from('billboards').delete().eq('id', id).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('not deleted');
+    setBillboards(list => list.filter(b => b.id !== id));
+  };
+
   const updateBillboard = async (id: string, updates: Partial<Billboard>) => {
     setBillboards(list => list.map(b => (b.id === id ? { ...b, ...updates } : b)));
     if (updates.status) {
@@ -174,7 +181,7 @@ function Shell({ user }: { user: AppUser }) {
           <>
             {map('technician', routeStops, b => setPicked({ id: b.id, at: Date.now() }))}
             <TechnicianView billboards={billboards} inventory={inventory}
-              canUpload={user.role !== null} performedBy={user.email || 'Демо техник'} canDelete={user.role === 'admin'} picked={picked} onAddObject={addObject}
+              canUpload={user.role !== null} performedBy={user.email || 'Демо техник'} canDelete={user.role === 'admin'} picked={picked} onAddObject={addObject} onDeleteObject={deleteObject}
               onAddActivity={(act, c) => { void addActivity(act, c); }} onDeductInventory={deductInventory} />
             <RouteOptimizerView billboards={billboards} onShowOnMap={setRouteStops} />
           </>
