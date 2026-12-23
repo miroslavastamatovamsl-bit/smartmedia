@@ -55,7 +55,7 @@ export function PhotoField({ label, photo, onChange }: Props) {
   };
 
   return (
-    <fieldset style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: 10 }}>
+    <fieldset style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: 10, minWidth: 0 }}>
       <legend style={{ fontWeight: 'bold' }}>{label}</legend>
       <div style={{ display: 'flex', gap: 8 }}>
         <label style={button}>
@@ -69,7 +69,7 @@ export function PhotoField({ label, photo, onChange }: Props) {
       </div>
       {photo && (
         <>
-          <img src={photo.url} alt={label} style={{ width: '100%', borderRadius: 8, marginTop: 8 }} />
+          <img src={photo.url} alt={label} style={{ display: 'block', width: '100%', height: 200, objectFit: 'contain', background: '#f1f5f9', borderRadius: 8, marginTop: 8 }} />
           <button type="button" onClick={() => onChange(null)}>✕ Премахни</button>
         </>
       )}
