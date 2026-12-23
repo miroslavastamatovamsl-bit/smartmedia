@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Billboard } from '../types/billboard';
+import { OfficeReports } from './OfficeReports';
 
 export interface Task {
   id: string;
@@ -61,10 +62,11 @@ interface OfficeManagerViewProps {
   billboards: Billboard[];
   leads: Lead[];
   onAddLead: (lead: Lead) => void;
+  loggedIn: boolean;
 }
 
-export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManagerViewProps) {
-  const [activeTab, setActiveTab] = useState<'tasks' | 'proofs' | 'logistics' | 'catalog' | 'crm' | 'settings'>('crm');
+export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: OfficeManagerViewProps) {
+  const [activeTab, setActiveTab] = useState<'reports' | 'tasks' | 'proofs' | 'logistics' | 'catalog' | 'crm' | 'settings'>('reports');
 
   const [tasks, setTasks] = useState<Task[]>([
     {
@@ -253,7 +255,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
   const discountedCatalogPrice = Math.round(totalCatalogPrice * (1 - catalogDiscount / 100));
 
   return (
-    <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto', fontFamily: 'sans-serif' }}>
+    <div style={{ padding: 0, maxWidth: '1200px', margin: '0 auto', fontFamily: 'sans-serif' }}>
       
       <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px', marginBottom: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
@@ -290,6 +292,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
 
         <div style={{ display: 'flex', gap: '6px', marginTop: '16px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px', overflowX: 'auto' }}>
           {[
+            { id: 'reports', label: '📷 Фотоотчети' },
             { id: 'crm', label: `📞 CRM Запитвания (${leads.length})` },
             { id: 'tasks', label: `📋 Задачи (${tasks.filter(t => t.status !== 'completed').length})` },
             { id: 'proofs', label: `🎨 Визии & Печат` },
@@ -318,6 +321,8 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
         </div>
       </div>
 
+      {activeTab === 'reports' && <OfficeReports billboards={billboards} loggedIn={loggedIn} />}
+
       {activeTab === 'crm' && (
         <div style={{ backgroundColor: 'white', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '16px' }}>
           <h3 style={{ marginTop: 0, color: '#16a34a', fontSize: '15px' }}>📞 CRM Входящи Запитвания ({leads.length})</h3>
@@ -330,7 +335,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
                   <div style={{ fontSize: '12px', color: '#881337', marginTop: '4px', fontWeight: 'bold' }}>📍 {l.requestedLocations}</div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#16a34a' }}>{l.budgetBgn} лв.</div>
+                  <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#16a34a' }}>{l.budgetBgn} €</div>
                   <div style={{ fontSize: '11px', color: '#64748b' }}>Постъпило на: {l.createdAt}</div>
                 </div>
               </div>
@@ -340,7 +345,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
       )}
 
       {activeTab === 'tasks' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '16px' }}>
           {tasks.map((t) => (
             <div key={t.id} style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
@@ -364,7 +369,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
       )}
 
       {activeTab === 'proofs' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '16px' }}>
           {proofs.map((p) => (
             <div key={p.id} style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
@@ -387,7 +392,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
       )}
 
       {activeTab === 'logistics' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))', gap: '20px' }}>
           <div style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px' }}>
             <h3 style={{ marginTop: 0, color: '#0f172a', fontSize: '15px' }}>🚚 Куриерски Пратки (Спиди/Еконт)</h3>
             {shipments.map((s) => (
@@ -435,14 +440,14 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: '12px', color: '#64748b' }}>Обща месечна сума:</div>
-                <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#881337' }}>{discountedCatalogPrice.toLocaleString()} лв. (без ДДС)</div>
+                <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#881337' }}>{discountedCatalogPrice.toLocaleString()} € (без ДДС)</div>
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: '14px' }}>
               {billboards.map(b => (
                 <div key={b.id} style={{ border: '1px solid #cbd5e1', padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc' }}>
-                  <div style={{ fontWeight: 'bold', color: '#881337' }}>{b.code} — {b.monthlyPrice} лв./мес.</div>
+                  <div style={{ fontWeight: 'bold', color: '#881337' }}>{b.code} — {b.monthlyPrice} €/мес.</div>
                   <div style={{ fontSize: '12px', color: '#0f172a' }}>{b.title}</div>
                   <div style={{ fontSize: '11px', color: '#64748b' }}>📍 {b.address} ({b.size}m)</div>
                 </div>
@@ -457,10 +462,10 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
           <h3 style={{ marginTop: 0, color: '#0f172a', fontSize: '15px' }}>⚙️ Базови Месечни Цени</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <div style={{ padding: '12px', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
-              <b>Пиза (Pisa) 4x3 m:</b> 750 лв. / мес.
+              <b>Пиза (Pisa) 4x3 m:</b> 750 € / мес.
             </div>
             <div style={{ padding: '12px', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
-              <b>Мегаборд (Megaboard) 8x3 m:</b> 1 400 лв. / мес.
+              <b>Мегаборд (Megaboard) 8x3 m:</b> 1 400 € / мес.
             </div>
           </div>
         </div>
@@ -468,7 +473,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
 
       {isNewTaskOpen && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: '380px' }}>
+          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: 'min(380px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
             <h3>📋 Възложи Задача</h3>
             <form onSubmit={handleCreateTask} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <input required placeholder="Заглавие *" value={newTaskTitle} onChange={e => setNewTaskTitle(e.target.value)} style={{ padding: '8px' }} />
@@ -495,7 +500,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
 
       {isNewProofOpen && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: '380px' }}>
+          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: 'min(380px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
             <h3>🎨 Нова Визия за Печат</h3>
             <form onSubmit={handleCreateProof} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <input required placeholder="Клиент *" value={newProofClient} onChange={e => setNewProofClient(e.target.value)} style={{ padding: '8px' }} />
@@ -516,7 +521,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
 
       {isNewShipmentOpen && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: '380px' }}>
+          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: 'min(380px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
             <h3>🚚 Нова Пратка</h3>
             <form onSubmit={handleCreateShipment} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <input required placeholder="Получател *" value={newShipmentRecipient} onChange={e => setNewShipmentRecipient(e.target.value)} style={{ padding: '8px' }} />
@@ -537,7 +542,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
 
       {isNewSupplyOpen && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: '380px' }}>
+          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: 'min(380px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
             <h3>🛒 Заявка за Консумативи</h3>
             <form onSubmit={handleCreateSupply} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <input required placeholder="Артикул *" value={newSupplyItem} onChange={e => setNewSupplyItem(e.target.value)} style={{ padding: '8px' }} />
@@ -563,13 +568,13 @@ export function OfficeManagerView({ billboards, leads, onAddLead }: OfficeManage
 
       {isNewLeadOpen && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: '380px' }}>
+          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: 'min(380px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
             <h3>📞 Нов CRM Лид</h3>
             <form onSubmit={handleCreateLead} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <input required placeholder="Клиент *" value={newLeadClient} onChange={e => setNewLeadClient(e.target.value)} style={{ padding: '8px' }} />
               <input placeholder="Телефон" value={newLeadPhone} onChange={e => setNewLeadPhone(e.target.value)} style={{ padding: '8px' }} />
               <input placeholder="Заявено търсене" value={newLeadReq} onChange={e => setNewLeadReq(e.target.value)} style={{ padding: '8px' }} />
-              <input type="number" placeholder="Бюджет" value={newLeadBudget} onChange={e => setNewLeadBudget(Number(e.target.value))} style={{ padding: '8px' }} />
+              <input type="number" placeholder="Бюджет (€)" value={newLeadBudget} onChange={e => setNewLeadBudget(Number(e.target.value))} style={{ padding: '8px' }} />
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
                 <button type="button" onClick={() => setIsNewLeadOpen(false)}>Отказ</button>
                 <button type="submit" style={{ background: '#16a34a', color: 'white', padding: '6px 12px', border: 'none', borderRadius: '4px' }}>Запиши</button>

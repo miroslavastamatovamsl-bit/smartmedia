@@ -202,7 +202,7 @@ function Shell({ user }: { user: AppUser }) {
             <RouteOptimizerView billboards={billboards} onShowOnMap={setRouteStops} />
           </>
         )}
-        {tab === 'office' && <OfficeManagerView billboards={billboards} leads={leads} onAddLead={addLead} />}
+        {tab === 'office' && <OfficeManagerView billboards={billboards} leads={leads} onAddLead={addLead} loggedIn={user.role !== null} />}
         {tab === 'finance' && <FinanceView />}
         {tab === 'campaigns' && <CampaignsView billboards={billboards} />}
         {tab === 'contracts' && <ClientContractsView billboards={billboards} />}
