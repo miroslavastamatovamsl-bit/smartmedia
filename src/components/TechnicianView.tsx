@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent } from 'react';
+import { useState, useEffect, type FormEvent } from 'react';
 import type { Billboard, BillboardCondition } from '../types/billboard';
 import type { InventoryItem } from '../types/inventory';
 import { supabase } from '../lib/supabase';
@@ -29,7 +29,7 @@ const field = { display: 'block', width: '100%', boxSizing: 'border-box', paddin
 const action = { flex: 1, textAlign: 'center', padding: 12, borderRadius: 8, fontWeight: 'bold', textDecoration: 'none', color: 'white', border: 'none', cursor: 'pointer' } as const;
 
 export function TechnicianView({ billboards, inventory, canUpload, canDelete, performedBy, onAddActivity, onDeductInventory }: TechnicianViewProps) {
-  const [selectedId, setSelectedId] = useState(billboards[0]?.id ?? '');
+  const [selectedId, setSelectedId] = useState('');
   const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [work, setWork] = useState<keyof typeof WORK>('mounting');
   const [note, setNote] = useState('');
@@ -53,14 +53,6 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pe
   }, []);
 
   const selected = billboards.find(b => b.id === selectedId);
-  const formRef = useRef<HTMLFormElement>(null);
-
-  const openReport = (id: string) => {
-    selectObject(id);
-    // изчаква формата да се обнови и превърта до нея (под лепкавия хедър)
-    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  };
-
   // Смяната на обекта изчиства снимките, за да не попаднат към друг билборд
   const selectObject = (id: string) => {
     if (id === selectedId) return;
@@ -70,6 +62,9 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pe
     setNote('');
     setMessage('');
   };
+
+  const distance = (b: Billboard) => (position ? calculateDistanceKm(position.lat, position.lng, b.lat, b.lng) : null);
+  const selectedKm = selected ? distance(selected) : null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -122,28 +117,33 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pe
 
   return (
     <div>
-      <h2 style={{ color: '#881337', fontSize: 18 }}>👷 Обекти за посещение</h2>
+      <h2 style={{ color: '#881337', fontSize: 18 }}>👷 Отчет за обект</h2>
       {!position && <p style={{ fontSize: 13, color: '#64748b' }}>Разрешете достъпа до местоположението, за да виждате разстоянията.</p>}
 
-      {billboards.map(b => {
-        const km = position ? calculateDistanceKm(position.lat, position.lng, b.lat, b.lng) : null;
-        return (
-          <div key={b.id} style={{ ...card, borderColor: b.id === selectedId ? '#881337' : '#cbd5e1', borderWidth: b.id === selectedId ? 2 : 1 }}>
-            <b>{b.code}</b>{km !== null && ` · ${km.toFixed(1)} км по права линия`}
-            <div style={{ fontSize: 13, margin: '4px 0 10px' }}>{b.address}, {b.city}</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <a style={{ ...action, background: '#1d4ed8' }} target="_blank" rel="noreferrer"
-                href={`https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}&travelmode=driving`}>🧭 Google Maps</a>
-              <a style={{ ...action, background: '#0e7490' }} target="_blank" rel="noreferrer"
-                href={`https://waze.com/ul?ll=${b.lat},${b.lng}&navigate=yes`}>Waze</a>
-              <button type="button" style={{ ...action, background: '#881337' }} onClick={() => openReport(b.id)}>📸 Отчет</button>
-            </div>
-          </div>
-        );
-      })}
+      <select aria-label="Избор на обект" style={{ ...field, marginBottom: 12, borderColor: '#881337' }}
+        value={selectedId} disabled={busy} onChange={e => selectObject(e.target.value)}>
+        <option value="">— Изберете обект —</option>
+        {billboards.map(b => {
+          const km = distance(b);
+          return <option key={b.id} value={b.id}>{b.code} · {b.address}{km !== null && ` · ${km.toFixed(1)} км`}</option>;
+        })}
+      </select>
 
       {selected && (
-        <form ref={formRef} onSubmit={submit} style={{ ...card, scrollMarginTop: 70, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={card}>
+          <b>{selected.code}</b>{selectedKm !== null && ` · ${selectedKm.toFixed(1)} км по права линия`}
+          <div style={{ fontSize: 13, margin: '4px 0 10px' }}>{selected.address}, {selected.city}</div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <a style={{ ...action, background: '#1d4ed8' }} target="_blank" rel="noreferrer"
+              href={`https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lng}&travelmode=driving`}>🧭 Google Maps</a>
+            <a style={{ ...action, background: '#0e7490' }} target="_blank" rel="noreferrer"
+              href={`https://waze.com/ul?ll=${selected.lat},${selected.lng}&navigate=yes`}>Waze</a>
+          </div>
+        </div>
+      )}
+
+      {selected && (
+        <form onSubmit={submit} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <h3 style={{ margin: 0 }}>Фотоотчет · {selected.code}</h3>
           <select style={field} value={work} onChange={e => setWork(e.target.value as keyof typeof WORK)}>
             {Object.entries(WORK).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
