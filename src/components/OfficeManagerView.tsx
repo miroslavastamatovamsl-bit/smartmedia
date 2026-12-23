@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Billboard } from '../types/billboard';
 import { OfficeReports } from './OfficeReports';
 import { TaskBoard } from './TaskBoard';
+import { OccupancyCalendar } from './OccupancyCalendar';
 
 export interface Lead {
   id: string;
@@ -56,7 +57,7 @@ interface OfficeManagerViewProps {
 }
 
 export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: OfficeManagerViewProps) {
-  const [activeTab, setActiveTab] = useState<'reports' | 'tasks' | 'proofs' | 'logistics' | 'catalog' | 'crm' | 'settings'>('reports');
+  const [activeTab, setActiveTab] = useState<'occupancy' | 'reports' | 'tasks' | 'proofs' | 'logistics' | 'catalog' | 'crm' | 'settings'>('reports');
 
   const [proofs, setProofs] = useState<DesignProof[]>([
     {
@@ -245,6 +246,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
             { id: 'reports', label: '📷 Фотоотчети' },
             { id: 'crm', label: `📞 CRM Запитвания (${leads.length})` },
             { id: 'tasks', label: '🔧 Монтаж и сигнали' },
+            { id: 'occupancy', label: '📅 Заетост' },
             { id: 'proofs', label: `🎨 Визии & Печат` },
             { id: 'logistics', label: `🚚 Пратки & Снабдяване` },
             { id: 'catalog', label: `📄 PDF Каталог` },
@@ -293,6 +295,8 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
           </div>
         </div>
       )}
+
+      {activeTab === 'occupancy' && <OccupancyCalendar billboards={billboards} loggedIn={loggedIn} />}
 
       {activeTab === 'tasks' && <TaskBoard mode="office" billboards={billboards} loggedIn={loggedIn} />}
 
