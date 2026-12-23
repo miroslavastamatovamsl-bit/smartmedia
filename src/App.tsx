@@ -6,6 +6,7 @@ import { Dashboard } from './components/Dashboard';
 import { WorkOrdersList, type WorkOrder } from './components/WorkOrdersList';
 import { DesignerView } from './components/DesignerView';
 import { TechnicianView } from './components/TechnicianView';
+import { TaskBoard } from './components/TaskBoard';
 import type { NewObject } from './components/AddObjectForm';
 import { RouteOptimizerView } from './components/RouteOptimizerView';
 import { OfficeManagerView, type Lead } from './components/OfficeManagerView';
@@ -196,6 +197,8 @@ function Shell({ user }: { user: AppUser }) {
         {tab === 'technician' && (
           <>
             {map('technician', routeStops, b => setPicked({ id: b.id, at: Date.now() }))}
+            <TaskBoard mode="tech" billboards={billboards} loggedIn={user.role !== null}
+              onOpenReport={id => setPicked({ id, at: Date.now() })} />
             <TechnicianView billboards={billboards} inventory={inventory}
               canUpload={user.role !== null} performedBy={user.email || 'Демо техник'} canDelete={user.role === 'admin'} picked={picked} onAddObject={addObject} onDeleteObject={deleteObject}
               onAddActivity={(act, c) => { void addActivity(act, c); }} onDeductInventory={deductInventory} />

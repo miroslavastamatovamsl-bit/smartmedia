@@ -1,17 +1,7 @@
 import { useState } from 'react';
 import type { Billboard } from '../types/billboard';
 import { OfficeReports } from './OfficeReports';
-
-export interface Task {
-  id: string;
-  title: string;
-  assignedTo: string;
-  role: 'technician' | 'sales' | 'designer';
-  priority: 'high' | 'medium' | 'low';
-  dueDate: string;
-  status: 'pending' | 'in_progress' | 'completed';
-  locationCode?: string;
-}
+import { TaskBoard } from './TaskBoard';
 
 export interface Lead {
   id: string;
@@ -68,19 +58,6 @@ interface OfficeManagerViewProps {
 export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: OfficeManagerViewProps) {
   const [activeTab, setActiveTab] = useState<'reports' | 'tasks' | 'proofs' | 'logistics' | 'catalog' | 'crm' | 'settings'>('reports');
 
-  const [tasks, setTasks] = useState<Task[]>([
-    {
-      id: 'task-1',
-      title: 'Проверка на осветлението и почистване на храсти',
-      assignedTo: 'Сервизен Екип Бургас',
-      role: 'technician',
-      priority: 'high',
-      dueDate: '2026-12-23',
-      status: 'pending',
-      locationCode: 'BS-001'
-    }
-  ]);
-
   const [proofs, setProofs] = useState<DesignProof[]>([
     {
       id: 'proof-1',
@@ -122,13 +99,6 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
   const [catalogClient, setCatalogClient] = useState('Клиент');
   const [catalogDiscount, setCatalogDiscount] = useState(0);
 
-  const [isNewTaskOpen, setIsNewTaskOpen] = useState(false);
-  const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [newTaskAssigned, setNewTaskAssigned] = useState('Сервизен Екип Бургас');
-  const [newTaskRole, setNewTaskRole] = useState<'technician' | 'sales' | 'designer'>('technician');
-  const [newTaskPriority, setNewTaskPriority] = useState<'high' | 'medium' | 'low'>('medium');
-  const [newTaskDueDate, setNewTaskDueDate] = useState('');
-
   const [isNewProofOpen, setIsNewProofOpen] = useState(false);
   const [newProofClient, setNewProofClient] = useState('');
   const [newProofCode, setNewProofCode] = useState('BS-001');
@@ -153,23 +123,6 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
   const [newLeadPhone, setNewLeadPhone] = useState('');
   const [newLeadReq, setNewLeadReq] = useState('');
   const [newLeadBudget, setNewLeadBudget] = useState(0);
-
-  const handleCreateTask = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTaskTitle) return;
-    const t: Task = {
-      id: `task-${Date.now()}`,
-      title: newTaskTitle.trim(),
-      assignedTo: newTaskAssigned,
-      role: newTaskRole,
-      priority: newTaskPriority,
-      dueDate: newTaskDueDate || '2026-12-30',
-      status: 'pending'
-    };
-    setTasks([t, ...tasks]);
-    setIsNewTaskOpen(false);
-    setNewTaskTitle('');
-  };
 
   const handleCreateProof = (e: React.FormEvent) => {
     e.preventDefault();
@@ -272,9 +225,6 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
             {activeTab === 'crm' && (
               <button onClick={() => setIsNewLeadOpen(true)} style={{ backgroundColor: '#16a34a', color: 'white', border: 'none', padding: '9px 14px', borderRadius: '8px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>➕ Нов CRM Запитване</button>
             )}
-            {activeTab === 'tasks' && (
-              <button onClick={() => setIsNewTaskOpen(true)} style={{ backgroundColor: '#881337', color: 'white', border: 'none', padding: '9px 14px', borderRadius: '8px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>➕ Нова Задача</button>
-            )}
             {activeTab === 'proofs' && (
               <button onClick={() => setIsNewProofOpen(true)} style={{ backgroundColor: '#881337', color: 'white', border: 'none', padding: '9px 14px', borderRadius: '8px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>🎨 Приеми Визия</button>
             )}
@@ -294,7 +244,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
           {[
             { id: 'reports', label: '📷 Фотоотчети' },
             { id: 'crm', label: `📞 CRM Запитвания (${leads.length})` },
-            { id: 'tasks', label: `📋 Задачи (${tasks.filter(t => t.status !== 'completed').length})` },
+            { id: 'tasks', label: '🔧 Монтаж и сигнали' },
             { id: 'proofs', label: `🎨 Визии & Печат` },
             { id: 'logistics', label: `🚚 Пратки & Снабдяване` },
             { id: 'catalog', label: `📄 PDF Каталог` },
@@ -344,29 +294,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
         </div>
       )}
 
-      {activeTab === 'tasks' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '16px' }}>
-          {tasks.map((t) => (
-            <div key={t.id} style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <span style={{ fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '4px', backgroundColor: '#f1f5f9', color: t.priority === 'high' ? '#dc2626' : '#d97706' }}>
-                  Приоритет: {t.priority === 'high' ? '🔴 Висок' : '🟡 Среден'}
-                </span>
-                <span style={{ fontSize: '11px', color: '#64748b' }}>Падеж: <b>{t.dueDate}</b></span>
-              </div>
-              <h4 style={{ margin: '0 0 8px 0', fontSize: '14px', color: '#0f172a' }}>{t.title}</h4>
-              <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '12px' }}>
-                <div><b>Отговорник:</b> {t.assignedTo}</div>
-              </div>
-              {t.status !== 'completed' && (
-                <button onClick={() => setTasks(tasks.map(item => item.id === t.id ? { ...item, status: 'completed' } : item))} style={{ backgroundColor: '#16a34a', color: 'white', border: 'none', padding: '5px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}>
-                  Маркирай Завършена
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      {activeTab === 'tasks' && <TaskBoard mode="office" billboards={billboards} loggedIn={loggedIn} />}
 
       {activeTab === 'proofs' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '16px' }}>
@@ -467,33 +395,6 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
             <div style={{ padding: '12px', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
               <b>Мегаборд (Megaboard) 8x3 m:</b> 1 400 € / мес.
             </div>
-          </div>
-        </div>
-      )}
-
-      {isNewTaskOpen && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: 'min(380px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
-            <h3>📋 Възложи Задача</h3>
-            <form onSubmit={handleCreateTask} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <input required placeholder="Заглавие *" value={newTaskTitle} onChange={e => setNewTaskTitle(e.target.value)} style={{ padding: '8px' }} />
-              <input required placeholder="Отговорник *" value={newTaskAssigned} onChange={e => setNewTaskAssigned(e.target.value)} style={{ padding: '8px' }} />
-              <select value={newTaskRole} onChange={e => setNewTaskRole(e.target.value as any)} style={{ padding: '8px' }}>
-                <option value="technician">👷 Монтажник</option>
-                <option value="designer">🎨 Дизайнер</option>
-                <option value="sales">💼 Търговец</option>
-              </select>
-              <select value={newTaskPriority} onChange={e => setNewTaskPriority(e.target.value as any)} style={{ padding: '8px' }}>
-                <option value="high">🔴 Висок</option>
-                <option value="medium">🟡 Среден</option>
-                <option value="low">🟢 Нисък</option>
-              </select>
-              <input type="date" value={newTaskDueDate} onChange={e => setNewTaskDueDate(e.target.value)} style={{ padding: '8px' }} />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
-                <button type="button" onClick={() => setIsNewTaskOpen(false)}>Отказ</button>
-                <button type="submit" style={{ background: '#881337', color: 'white', padding: '6px 12px', border: 'none', borderRadius: '4px' }}>Запиши</button>
-              </div>
-            </form>
           </div>
         </div>
       )}
