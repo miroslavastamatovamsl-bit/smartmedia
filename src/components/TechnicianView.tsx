@@ -3,7 +3,9 @@ import type { Billboard, BillboardCondition } from '../types/billboard';
 import type { InventoryItem } from '../types/inventory';
 import { supabase } from '../lib/supabase';
 import { calculateDistanceKm } from '../utils/routeOptimizer';
+import { uploadPhoto } from '../lib/uploadPhoto';
 import { PhotoField, type Photo } from './PhotoField';
+import { ReportHistory } from './ReportHistory';
 
 interface TechnicianViewProps {
   billboards: Billboard[];
@@ -37,6 +39,7 @@ export function TechnicianView({ billboards, inventory, canUpload, performedBy, 
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (!('geolocation' in navigator)) return;
@@ -67,16 +70,6 @@ export function TechnicianView({ billboards, inventory, canUpload, performedBy, 
     setMessage('');
   };
 
-  const upload = async (photo: Photo | null, name: string) => {
-    if (!photo) return null;
-    const type = photo.blob.type || 'image/jpeg';
-    const extension = type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
-    const path = `${selectedId}/${Date.now()}-${name}.${extension}`;
-    const { error } = await supabase.storage.from('maintenance-photos').upload(path, photo.blob, { contentType: type });
-    if (error) throw error;
-    return path;
-  };
-
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!selected) return;
@@ -89,8 +82,8 @@ export function TechnicianView({ billboards, inventory, canUpload, performedBy, 
     const title = `${WORK[work].label} · ${selected.code}`;
     try {
       if (canUpload) {
-        const beforePath = await upload(before, 'before');
-        const afterPath = await upload(after, 'after');
+        const beforePath = before ? await uploadPhoto(selected.id, 'before', before.blob) : null;
+        const afterPath = after ? await uploadPhoto(selected.id, 'after', after.blob) : null;
         const gps = position ? ` [GPS ${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}]` : '';
         const { error } = await supabase.from('activities').insert([{
           billboard_id: selected.id,
@@ -118,6 +111,7 @@ export function TechnicianView({ billboards, inventory, canUpload, performedBy, 
       setAfter(null);
       setNote('');
       setMaterialId('');
+      setVersion(v => v + 1);
     } catch {
       setMessage('❌ Качването не успя. Снимките са запазени на екрана. Проверете връзката и опитайте пак.');
     } finally {
@@ -172,6 +166,8 @@ export function TechnicianView({ billboards, inventory, canUpload, performedBy, 
           <button type="submit" disabled={busy} style={{ ...action, background: '#881337' }}>{busy ? 'Качване…' : '💾 Запази отчета'}</button>
         </form>
       )}
+
+      {selected && canUpload && <ReportHistory billboardId={selected.id} version={version} />}
     </div>
   );
 }
