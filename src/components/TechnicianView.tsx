@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import type { Billboard, BillboardCondition } from '../types/billboard';
 import type { InventoryItem } from '../types/inventory';
 import { supabase } from '../lib/supabase';
@@ -49,6 +49,13 @@ export function TechnicianView({ billboards, inventory, canUpload, performedBy, 
   }, []);
 
   const selected = billboards.find(b => b.id === selectedId);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const openReport = (id: string) => {
+    selectObject(id);
+    // изчаква формата да се обнови и превърта до нея (под лепкавия хедър)
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
 
   // Смяната на обекта изчиства снимките, за да не попаднат към друг билборд
   const selectObject = (id: string) => {
@@ -132,14 +139,14 @@ export function TechnicianView({ billboards, inventory, canUpload, performedBy, 
                 href={`https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}&travelmode=driving`}>🧭 Google Maps</a>
               <a style={{ ...action, background: '#0e7490' }} target="_blank" rel="noreferrer"
                 href={`https://waze.com/ul?ll=${b.lat},${b.lng}&navigate=yes`}>Waze</a>
-              <button type="button" style={{ ...action, background: '#881337' }} onClick={() => selectObject(b.id)}>📸 Отчет</button>
+              <button type="button" style={{ ...action, background: '#881337' }} onClick={() => openReport(b.id)}>📸 Отчет</button>
             </div>
           </div>
         );
       })}
 
       {selected && (
-        <form onSubmit={submit} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <form ref={formRef} onSubmit={submit} style={{ ...card, scrollMarginTop: 70, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <h3 style={{ margin: 0 }}>Фотоотчет · {selected.code}</h3>
           <select style={field} value={work} onChange={e => setWork(e.target.value as keyof typeof WORK)}>
             {Object.entries(WORK).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
