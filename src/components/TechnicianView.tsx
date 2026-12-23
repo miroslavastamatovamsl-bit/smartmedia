@@ -69,8 +69,10 @@ export function TechnicianView({ billboards, inventory, canUpload, performedBy, 
 
   const upload = async (photo: Photo | null, name: string) => {
     if (!photo) return null;
-    const path = `${selectedId}/${Date.now()}-${name}.jpg`;
-    const { error } = await supabase.storage.from('maintenance-photos').upload(path, photo.blob, { contentType: 'image/jpeg' });
+    const type = photo.blob.type || 'image/jpeg';
+    const extension = type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
+    const path = `${selectedId}/${Date.now()}-${name}.${extension}`;
+    const { error } = await supabase.storage.from('maintenance-photos').upload(path, photo.blob, { contentType: type });
     if (error) throw error;
     return path;
   };

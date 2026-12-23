@@ -47,10 +47,20 @@ export function PhotoField({ label, photo, onChange }: Props) {
     const file = input.files?.[0];
     input.value = ''; // позволява същият файл да се избере отново
     if (!file) return;
+    const info = `${file.type || 'неизвестен вид'}, ${(file.size / 1048576).toFixed(1)} MB`;
     try {
       onChange(await shrink(file));
     } catch {
-      alert('Снимката не може да се прочете. Опитайте с JPG или PNG.');
+      // Неуспешно смаляване: пазим оригинала, ако телефонът изобщо дава да се прочете
+      try {
+        const data = await file.arrayBuffer();
+        if (!data.byteLength) throw new Error('empty');
+        const blob = new Blob([data], { type: file.type || 'image/jpeg' });
+        onChange({ blob, url: URL.createObjectURL(blob) });
+        alert(`Снимката е добавена в оригинален размер (${info}). Прегледът може да не се покаже.`);
+      } catch {
+        alert(`Телефонът не предостави снимката (${info}). Опитайте с другия бутон: Камера или Галерия.`);
+      }
     }
   };
 
