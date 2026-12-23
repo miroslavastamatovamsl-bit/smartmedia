@@ -161,7 +161,7 @@ function Shell({ user }: { user: AppUser }) {
           <>
             {map('technician', routeStops)}
             <TechnicianView billboards={billboards} inventory={inventory}
-              canUpload={user.role !== null} performedBy={user.email || 'Демо техник'}
+              canUpload={user.role !== null} performedBy={user.email || 'Демо техник'} canDelete={user.role === 'admin'}
               onAddActivity={(act, c) => { void addActivity(act, c); }} onDeductInventory={deductInventory} />
             <RouteOptimizerView billboards={billboards} onShowOnMap={setRouteStops} />
           </>

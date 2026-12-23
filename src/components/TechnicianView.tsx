@@ -11,6 +11,7 @@ interface TechnicianViewProps {
   billboards: Billboard[];
   inventory: InventoryItem[];
   canUpload: boolean;
+  canDelete: boolean;
   performedBy: string;
   onAddActivity: (activity: any, newCondition: BillboardCondition) => void;
   onDeductInventory: (itemId: string, quantity: number) => void;
@@ -27,7 +28,7 @@ const card = { background: 'white', border: '1px solid #cbd5e1', borderRadius: 1
 const field = { display: 'block', width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 16 } as const;
 const action = { flex: 1, textAlign: 'center', padding: 12, borderRadius: 8, fontWeight: 'bold', textDecoration: 'none', color: 'white', border: 'none', cursor: 'pointer' } as const;
 
-export function TechnicianView({ billboards, inventory, canUpload, performedBy, onAddActivity, onDeductInventory }: TechnicianViewProps) {
+export function TechnicianView({ billboards, inventory, canUpload, canDelete, performedBy, onAddActivity, onDeductInventory }: TechnicianViewProps) {
   const [selectedId, setSelectedId] = useState(billboards[0]?.id ?? '');
   const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [work, setWork] = useState<keyof typeof WORK>('mounting');
@@ -167,7 +168,7 @@ export function TechnicianView({ billboards, inventory, canUpload, performedBy, 
         </form>
       )}
 
-      {selected && canUpload && <ReportHistory billboardId={selected.id} version={version} />}
+      {selected && canUpload && <ReportHistory billboardId={selected.id} version={version} canDelete={canDelete} />}
     </div>
   );
 }

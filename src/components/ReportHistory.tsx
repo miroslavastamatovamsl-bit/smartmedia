@@ -16,7 +16,7 @@ interface Report {
 const card = { border: '1px solid #cbd5e1', borderRadius: 12, padding: 12, marginBottom: 12, background: 'white' } as const;
 const thumb = { display: 'block', width: '100%', height: 140, objectFit: 'contain', background: '#f1f5f9', borderRadius: 8 } as const;
 
-export function ReportHistory({ billboardId, version }: { billboardId: string; version: number }) {
+export function ReportHistory({ billboardId, version, canDelete }: { billboardId: string; version: number; canDelete: boolean }) {
   const [reports, setReports] = useState<Report[]>([]);
   const [links, setLinks] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
@@ -71,6 +71,24 @@ export function ReportHistory({ billboardId, version }: { billboardId: string; v
     }
   };
 
+  const remove = async (report: Report) => {
+    if (!window.confirm(`Да се изтрие ли окончателно отчетът „${report.title}“ заедно със снимките?`)) return;
+    setBusy(true);
+    setError('');
+    const { data, error: deleteError } = await supabase.from('activities').delete().eq('id', report.id).select('id');
+    if (deleteError || !data?.length) {
+      setError('Отчетът не беше изтрит.');
+    } else {
+      const paths = [report.image_before_url, report.image_after_url].filter((p): p is string => !!p);
+      const { error: fileError } = paths.length
+        ? await supabase.storage.from('maintenance-photos').remove(paths)
+        : { error: null };
+      await load();
+      if (fileError) setError('Отчетът е изтрит, но снимките останаха в Storage.');
+    }
+    setBusy(false);
+  };
+
   const photo = (path: string | null, label: string) => (
     <div style={{ minWidth: 0 }}>
       <div style={{ fontSize: 12, fontWeight: 'bold' }}>{label}</div>
@@ -112,6 +130,12 @@ export function ReportHistory({ billboardId, version }: { billboardId: string; v
                   {busy ? 'Качване…' : '✅ Приключи отчета'}
                 </button>
               </div>
+            )}
+            {canDelete && (
+              <button type="button" disabled={busy} onClick={() => void remove(r)}
+                style={{ marginTop: 12, padding: '8px 12px', borderRadius: 8, border: '1px solid #b91c1c', background: 'white', color: '#b91c1c' }}>
+                🗑️ Изтрий
+              </button>
             )}
           </div>
         );
