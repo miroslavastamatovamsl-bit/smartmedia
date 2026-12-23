@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Map as BillboardMap } from './components/Map';
 import { ClientPortalView } from './components/ClientPortalView';
 import { DashboardView } from './components/DashboardView';
@@ -109,6 +109,14 @@ function Shell({ user }: { user: AppUser }) {
     setBillboards(list => list.filter(b => b.id !== id));
   };
 
+  const [showAdminMap, setShowAdminMap] = useState(false);
+  const adminMapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { setShowAdminMap(false); }, [tab]);
+  useEffect(() => {
+    if (showAdminMap) adminMapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [showAdminMap]);
+
   const updateBillboard = async (id: string, updates: Partial<Billboard>) => {
     setBillboards(list => list.map(b => (b.id === id ? { ...b, ...updates } : b)));
     if (updates.status) {
@@ -169,9 +177,17 @@ function Shell({ user }: { user: AppUser }) {
         {tab === 'admin' && (
           <>
             <DashboardView billboards={billboards} userRole="admin"
-              onNavigateToMap={() => setTab('map')} onNavigateToUrgent={() => setTab('activity')}
+              onNavigateToMap={() => setShowAdminMap(true)} onNavigateToUrgent={() => setTab('activity')}
               onNavigateToRoute={() => setTab('technician')} />
-            {map('admin')}
+            {showAdminMap && (
+              <div ref={adminMapRef} style={{ scrollMarginTop: 70 }}>
+                <button type="button" onClick={() => setShowAdminMap(false)}
+                  style={{ padding: '8px 12px', marginBottom: 8, borderRadius: 8, border: '1px solid #881337', background: 'white', color: '#881337' }}>
+                  ✕ Затвори картата
+                </button>
+                {map('admin')}
+              </div>
+            )}
             <WorkOrdersList workOrders={workOrders}
               onUpdateStatus={(id, status) => setWorkOrders(list => list.map(o => (o.id === id ? { ...o, status } : o)))} />
           </>
