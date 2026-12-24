@@ -56,7 +56,7 @@ const MENU = [
   ['schema', '🗄️ DB схема']
 ];
 
-const TABLES = 'billboards, bookings, design_tasks, maintenance_tasks, activities, permits_and_leases, quotes, quote_items, clients, proforma_invoices, ppp_records, campaigns, inventory, profiles';
+const TABLES = 'billboards, bookings, design_tasks, maintenance_tasks, activities, permits_and_leases, quotes, quote_items, clients, proforma_invoices, contracts, ppp_records, campaigns, inventory, profiles';
 
 const ROLE_MENU: Record<AppRole, string[]> = {
   client: ['map'],
@@ -216,7 +216,7 @@ function Shell({ user }: { user: AppUser }) {
         {tab === 'office' && <OfficeManagerView billboards={billboards} loggedIn={user.role !== null} />}
         {tab === 'finance' && <FinanceView />}
         {tab === 'campaigns' && <CampaignsView billboards={billboards} />}
-        {tab === 'contracts' && <ClientContractsView billboards={billboards} />}
+        {tab === 'contracts' && <ClientContractsView billboards={billboards} loggedIn={user.role !== null} />}
         {tab === 'leases' && <LandLeaseManagerView billboards={billboards} loggedIn={user.role !== null} />}
         {tab === 'inventory' && <InventoryView items={inventory} onUpdateItems={setInventory} />}
         {tab === 'quotes' && <QuoteBuilder billboards={billboards} />}

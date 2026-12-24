@@ -84,6 +84,21 @@ export function BillboardDrawer({
     setUpdating(false);
   };
 
+  // Клиентската карта: само информация, без служебни инструменти
+  if (userRole === 'sales') {
+    return (
+      <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, maxHeight: '60vh', overflowY: 'auto', background: 'white', borderRadius: '16px 16px 0 0', boxShadow: '0 -4px 20px rgba(0,0,0,0.2)', zIndex: 9999, padding: 16 }}>
+        <button onClick={onClose} aria-label="Затвори" style={{ float: 'right', background: 'none', border: 'none', fontSize: 22 }}>✕</button>
+        <b style={{ color: '#881337' }}>{billboard.code}</b>
+        <h3 style={{ margin: '4px 0 8px', fontSize: 16 }}>{billboard.title}</h3>
+        <div>📍 {billboard.address}</div>
+        <div>📐 Размер: {billboard.size}</div>
+        <div>{billboard.status === 'available' ? '🟢 Свободен' : '🔴 Зает'}</div>
+        {billboard.status === 'available' && billboard.monthlyPrice > 0 && <div><b>{billboard.monthlyPrice} €</b> / месец без ДДС</div>}
+      </div>
+    );
+  }
+
   return (
     <div style={{
       position: 'fixed',
