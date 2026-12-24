@@ -221,7 +221,8 @@ function Shell({ user }: { user: AppUser }) {
         {tab === 'campaigns' && <CampaignsView billboards={billboards} />}
         {tab === 'contracts' && <ClientContractsView billboards={billboards} loggedIn={user.role !== null} />}
         {tab === 'leases' && <LandLeaseManagerView billboards={billboards} loggedIn={user.role !== null} />}
-        {tab === 'inventory' && <InventoryView loggedIn={user.role !== null} canManage={user.role === 'admin' || user.role === 'office_manager'} />}
+        {tab === 'inventory' && <InventoryView loggedIn={user.role !== null} canManage={user.role === 'admin' || user.role === 'office_manager'}
+          canEditItems={user.role === 'admin' || user.role === 'office_manager' || user.role === 'technician'} />}
         {tab === 'quotes' && <QuoteBuilder billboards={billboards} />}
         {tab === 'activity' && <Dashboard billboards={billboards} onAddActivity={addActivity} />}
       </main>

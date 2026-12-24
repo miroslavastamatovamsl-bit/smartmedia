@@ -79,7 +79,7 @@ const docState = (iso: string | null) => {
   return { text: `🟢 до ${bgDate(iso)}`, color: '#16a34a' };
 };
 
-export function InventoryView({ loggedIn, canManage }: { loggedIn: boolean; canManage: boolean }) {
+export function InventoryView({ loggedIn, canManage, canEditItems }: { loggedIn: boolean; canManage: boolean; canEditItems: boolean }) {
   const [tab, setTab] = useState<'stock' | 'vehicles' | 'history'>('stock');
   const [items, setItems] = useState<Item[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
@@ -234,7 +234,7 @@ export function InventoryView({ loggedIn, canManage }: { loggedIn: boolean; canM
                 <button type="button" disabled={busy} style={button} onClick={() => void move(i, -1)}>➖ Вземи</button>
                 <button type="button" disabled={busy} style={grey} onClick={() => void move(i, 1)}>➕ Върни</button>
               </div>
-              {canManage && (
+              {canEditItems && (
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                   <button type="button" style={grey} onClick={() => {
                     setItemId(i.id);
@@ -244,9 +244,9 @@ export function InventoryView({ loggedIn, canManage }: { loggedIn: boolean; canM
                     });
                     top();
                   }}>✏️ Редакция</button>
-                  <button type="button" style={danger} onClick={() => {
+                  {canManage && <button type="button" style={danger} onClick={() => {
                     if (window.confirm(`Да се изтрие ли „${i.name}“ заедно с историята му?`)) void change(supabase.from('inventory').delete().eq('id', i.id).select('id'));
-                  }}>🗑️ Изтрий</button>
+                  }}>🗑️ Изтрий</button>}
                 </div>
               )}
             </div>
