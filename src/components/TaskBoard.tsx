@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Billboard } from '../types/billboard';
 import { supabase } from '../lib/supabase';
 
-interface Task {
+export interface Task {
   id: string;
   billboard_id: string;
   tech_id: string | null;
@@ -18,6 +18,7 @@ interface Props {
   billboards: Billboard[];
   loggedIn: boolean;
   onOpenReport?: (billboardId: string) => void;
+  onLoaded?: (tasks: Task[]) => void; // за показателите в таблото
 }
 
 const TYPES = { installation: '🎨 Монтаж', dismantle: '🗑️ Демонтаж', repair: '🛠️ Повреда / ремонт' };
@@ -30,7 +31,7 @@ const button = { padding: '10px 12px', borderRadius: 8, border: 'none', backgrou
 
 const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD в местно време
 
-export function TaskBoard({ mode, billboards, loggedIn, onOpenReport }: Props) {
+export function TaskBoard({ mode, billboards, loggedIn, onOpenReport, onLoaded }: Props) {
   const office = mode === 'office';
   const empty = { billboard_id: '', type: 'repair' as Task['type'], priority: 'medium' as Task['priority'], scheduled_date: today(), tech_id: '', notes: '' };
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -46,8 +47,11 @@ export function TaskBoard({ mode, billboards, loggedIn, onOpenReport }: Props) {
       .order('scheduled_date', { ascending: true })
       .limit(200);
     if (readError) setError('Задачите не могат да се заредят.');
-    else setTasks(data as Task[]);
-  }, []);
+    else {
+      setTasks(data as Task[]);
+      onLoaded?.(data as Task[]);
+    }
+  }, [onLoaded]);
 
   useEffect(() => {
     if (!loggedIn) return;

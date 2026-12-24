@@ -3,11 +3,10 @@ import { Map as BillboardMap } from './components/Map';
 import { ClientPortalView } from './components/ClientPortalView';
 import { DashboardView } from './components/DashboardView';
 import { Dashboard } from './components/Dashboard';
-import { WorkOrdersList, type WorkOrder } from './components/WorkOrdersList';
 import { DesignerView } from './components/DesignerView';
 import { TechnicianView } from './components/TechnicianView';
-import { TaskBoard } from './components/TaskBoard';
-import type { NewObject } from './components/AddObjectForm';
+import { TaskBoard, type Task } from './components/TaskBoard';
+import { AddObjectForm, type NewObject } from './components/AddObjectForm';
 import { RouteOptimizerView } from './components/RouteOptimizerView';
 import { OfficeManagerView, type Lead } from './components/OfficeManagerView';
 import { FinanceView } from './components/FinanceView';
@@ -70,7 +69,9 @@ function Shell({ user }: { user: AppUser }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [billboards, setBillboards] = useState<Billboard[]>(DEMO_BILLBOARDS);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
-  const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [newPosition, setNewPosition] = useState<{ lat: number; lng: number } | null>(null);
+  const [adding, setAdding] = useState(false);
   const [routeStops, setRouteStops] = useState<RouteStop[]>([]);
 
   useEffect(() => {
@@ -105,22 +106,27 @@ function Shell({ user }: { user: AppUser }) {
   const [showAdminMap, setShowAdminMap] = useState(false);
   const adminMapRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { setShowAdminMap(false); }, [tab]);
+  useEffect(() => { setShowAdminMap(false); setAdding(false); }, [tab]);
   useEffect(() => {
     if (showAdminMap) adminMapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [showAdminMap]);
 
   const updateBillboard = async (id: string, updates: Partial<Billboard>) => {
+    const row: Record<string, unknown> = {};
+    if (updates.status) row.status = updates.status === 'available' ? 'free' : updates.status;
+    if (updates.type) row.type = updates.type;
+    if (updates.monthlyPrice !== undefined) row.monthly_price = updates.monthlyPrice;
+    const { data, error } = await supabase.from('billboards').update(row).eq('id', id).select('id');
+    if (error || !data?.length) return false;
     setBillboards(list => list.map(b => (b.id === id ? { ...b, ...updates } : b)));
-    if (updates.status) {
-      await supabase.from('billboards')
-        .update({ status: updates.status === 'available' ? 'free' : updates.status })
-        .eq('id', id);
-    }
+    return true;
   };
 
-  const addBillboard = async (b: Omit<Billboard, 'id'>) => {
-    setBillboards(list => [...list, { ...b, id: `b-${Date.now()}` } as Billboard]);
+  const startAdding = () => {
+    setAdding(true);
+    navigator.geolocation?.getCurrentPosition(
+      p => setNewPosition({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => setNewPosition(null), { enableHighAccuracy: true, timeout: 15000 });
   };
 
   const addActivity = async (act: Omit<BillboardActivity, 'id' | 'createdAt'>, condition: BillboardCondition) => {
@@ -159,9 +165,8 @@ function Shell({ user }: { user: AppUser }) {
 
   const map = (role: UserRole, stops?: RouteStop[], onSelect?: (b: Billboard) => void) => (
     <div style={{ height: '65vh', minHeight: 360, borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
-      <BillboardMap billboards={billboards} userRole={role} inventory={inventory} routeStops={stops} onSelect={onSelect}
-        onSaveNewBillboard={addBillboard} onUpdateBillboard={updateBillboard}
-        onAddActivity={addActivity} onDeductInventory={(id, qty) => void deductInventory(id, qty)} />
+      <BillboardMap billboards={billboards} userRole={role} routeStops={stops} onSelect={onSelect}
+        onAddNew={startAdding} onUpdateBillboard={updateBillboard} />
     </div>
   );
 
@@ -188,20 +193,21 @@ function Shell({ user }: { user: AppUser }) {
         {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={addLead} publicOnly={user.role === null || user.role === 'client'} /></>}
         {tab === 'admin' && (
           <>
-            <DashboardView billboards={billboards} userRole="admin"
-              onNavigateToMap={() => setShowAdminMap(true)} onNavigateToUrgent={() => setTab('activity')}
-              onNavigateToRoute={() => setTab('technician')} />
+            <DashboardView billboards={billboards} tasks={tasks}
+              onNavigateToMap={() => setShowAdminMap(true)} onNavigateToRoute={() => setTab('technician')} />
             {showAdminMap && (
               <div ref={adminMapRef} style={{ scrollMarginTop: 70 }}>
-                <button type="button" onClick={() => setShowAdminMap(false)}
+                <button type="button" onClick={() => { setShowAdminMap(false); setAdding(false); }}
                   style={{ padding: '8px 12px', marginBottom: 8, borderRadius: 8, border: '1px solid #881337', background: 'white', color: '#881337' }}>
                   ✕ Затвори картата
                 </button>
+                {adding && (
+                  <AddObjectForm codes={billboards.map(b => b.code)} position={newPosition} onSave={addObject} onDone={() => setAdding(false)} />
+                )}
                 {map('admin')}
               </div>
             )}
-            <WorkOrdersList workOrders={workOrders}
-              onUpdateStatus={(id, status) => setWorkOrders(list => list.map(o => (o.id === id ? { ...o, status } : o)))} />
+            <TaskBoard mode="office" billboards={billboards} loggedIn={user.role !== null} onLoaded={setTasks} />
           </>
         )}
         {tab === 'designer' && <DesignerView billboards={billboards} loggedIn={user.role !== null} canManage={user.role === 'admin' || user.role === 'office_manager'} />}

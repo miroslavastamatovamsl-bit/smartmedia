@@ -1,126 +1,74 @@
 import type { Billboard } from '../types/billboard';
-import type { UserRole } from '../types/user';
+import type { Task } from './TaskBoard';
 
 interface DashboardViewProps {
   billboards: Billboard[];
-  userRole?: UserRole;
+  tasks: Task[];
   onNavigateToMap: () => void;
-  onNavigateToUrgent: () => void;
   onNavigateToRoute: () => void;
 }
 
-export function DashboardView({
-  billboards,
-  onNavigateToMap,
-  onNavigateToUrgent,
-  onNavigateToRoute
-}: DashboardViewProps) {
-  const total = billboards.length;
-  const occupied = billboards.filter((b) => b.status === 'occupied').length;
-  const available = billboards.filter((b) => b.status === 'available').length;
-  const occupancyRate = total > 0 ? Math.round((occupied / total) * 100) : 0;
+const card = { backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 } as const;
+const button = { color: 'white', border: 'none', padding: '10px 14px', borderRadius: 8, fontWeight: 'bold', fontSize: 14, cursor: 'pointer', flex: '1 1 220px' } as const;
+const PRIORITY = { urgent: 0, high: 1, medium: 2, low: 3 };
 
-  const urgentRepairs = billboards.filter(
-    (b) => b.condition === 'needs_maintenance' || b.condition === 'damaged' || b.condition === 'urgent_repair'
-  );
+export function DashboardView({ billboards, tasks, onNavigateToMap, onNavigateToRoute }: DashboardViewProps) {
+  const total = billboards.length;
+  const occupied = billboards.filter(b => b.status === 'occupied');
+  const available = billboards.filter(b => b.status === 'available').length;
+  const rent = occupied.reduce((sum, b) => sum + b.monthlyPrice, 0);
+  const today = new Date().toLocaleDateString('sv-SE');
+
+  const open = tasks.filter(t => t.status !== 'completed');
+  const signals = open.filter(t => t.type === 'repair');
+  const late = open.filter(t => t.scheduled_date < today);
+  // Изискват внимание: повреди, спешни и просрочени
+  const attention = open
+    .filter(t => t.type === 'repair' || t.priority === 'urgent' || t.priority === 'high' || t.scheduled_date < today)
+    .sort((a, b) => PRIORITY[a.priority] - PRIORITY[b.priority] || a.scheduled_date.localeCompare(b.scheduled_date));
+
+  const kpis: [string, string, string][] = [
+    ['Общо съоръжения', `${total} бр.`, '#0f172a'],
+    ['Заетост', `${total ? Math.round((occupied.length / total) * 100) : 0}%`, '#16a34a'],
+    ['Свободни за наемане', `${available} бр.`, '#0284c7'],
+    ['Месечен наем от заети', `${rent.toLocaleString('bg-BG')} €`, '#881337'],
+    ['Отворени сигнали за повреда', `${signals.length}`, '#dc2626'],
+    ['Просрочени задачи', `${late.length}`, '#b45309']
+  ];
 
   return (
-    <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto', fontFamily: 'sans-serif' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-        <div>
-          <h2 style={{ margin: 0, color: '#881337' }}>📊 Табло за Управление & KPI</h2>
-          <div style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
-            Общ преглед на заетостта, офертите и техническото състояние на мрежата.
+    <div style={{ marginBottom: 16 }}>
+      <h2 style={{ margin: '0 0 12px', color: '#881337', fontSize: 20 }}>📊 Табло за Управление & KPI</h2>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <button type="button" onClick={onNavigateToMap} style={{ ...button, background: '#881337' }}>🗺️ Отвори Интерактивната Карта</button>
+        <button type="button" onClick={onNavigateToRoute} style={{ ...button, background: '#0284c7' }}>🚗 GPS маршрут за деня</button>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 12 }}>
+        {kpis.map(([label, value, color]) => (
+          <div key={label} style={card}>
+            <div style={{ fontSize: 12, color: '#64748b' }}>{label}</div>
+            <div style={{ fontSize: 22, fontWeight: 'bold', color, marginTop: 4 }}>{value}</div>
           </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button
-            onClick={onNavigateToRoute}
-            style={{
-              backgroundColor: '#0284c7',
-              color: 'white',
-              border: 'none',
-              padding: '10px 16px',
-              borderRadius: '8px',
-              fontWeight: 'bold',
-              fontSize: '13px',
-              cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(2, 132, 199, 0.3)'
-            }}
-          >
-            🚗 GPS Оптимизация на Дневен Маршрут
-          </button>
-
-          <button
-            onClick={onNavigateToMap}
-            style={{
-              backgroundColor: '#881337',
-              color: 'white',
-              border: 'none',
-              padding: '10px 16px',
-              borderRadius: '8px',
-              fontWeight: 'bold',
-              fontSize: '13px',
-              cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(136, 19, 55, 0.3)'
-            }}
-          >
-            🗺️ Отвори Интерактивната Карта
-          </button>
-        </div>
+        ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '24px' }}>
-        <div style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: '#64748b' }}>Общо Съоръжения</div>
-          <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#0f172a', marginTop: '4px' }}>{total} бр.</div>
-        </div>
-
-        <div style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: '#64748b' }}>Заетост (Occupancy Rate)</div>
-          <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#16a34a', marginTop: '4px' }}>{occupancyRate}%</div>
-        </div>
-
-        <div style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: '#64748b' }}>Свободни за Наемане</div>
-          <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#0284c7', marginTop: '4px' }}>{available} бр.</div>
-        </div>
-
-        <div style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: '#64748b' }}>Нужда от Сервиз / Ремонт</div>
-          <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#dc2626', marginTop: '4px' }}>{urgentRepairs.length} обекта</div>
-        </div>
-      </div>
-
-      <div style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px', marginBottom: '24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-          <h4 style={{ margin: 0, fontSize: '15px', color: '#0f172a' }}>⚠️ Съоръжения с нужда от сервиз</h4>
-          {urgentRepairs.length > 0 && (
-            <button onClick={onNavigateToRoute} style={{ fontSize: '12px', background: 'none', border: 'none', color: '#0284c7', cursor: 'pointer', fontWeight: 'bold' }}>
-              🚗 Генерирай GPS Маршрут за Сервиз →
-            </button>
-          )}
-        </div>
-
-        {urgentRepairs.length === 0 ? (
-          <div style={{ fontSize: '13px', color: '#16a34a' }}>🟢 Всички съоръжения са в отлично техническо състояние!</div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {urgentRepairs.map((b) => (
-              <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', backgroundColor: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '6px', fontSize: '12px' }}>
-                <div>
-                  <span style={{ fontWeight: 'bold', color: '#991b1b' }}>{b.code}</span> - {b.title} ({b.address})
-                </div>
-                <button onClick={onNavigateToUrgent} style={{ background: '#991b1b', color: 'white', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}>
-                  Преглед на Картата
-                </button>
+      <div style={card}>
+        <b style={{ fontSize: 15 }}>⚠️ Изискват внимание ({attention.length})</b>
+        {!attention.length && <div style={{ fontSize: 13, color: '#16a34a', marginTop: 8 }}>🟢 Няма отворени сигнали и спешни задачи.</div>}
+        {attention.map(t => {
+          const b = billboards.find(x => x.id === t.billboard_id);
+          return (
+            <div key={t.id} style={{ marginTop: 8, padding: 10, background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: 6, fontSize: 13 }}>
+              <b style={{ color: '#991b1b' }}>{b?.code ?? '—'}</b> · {b?.address}
+              <div style={{ color: '#64748b', fontSize: 12 }}>
+                {t.scheduled_date.split('-').reverse().join('.')}{t.priority === 'urgent' && ' · 🔴 Спешно'}{t.notes && ` · ${t.notes}`}
               </div>
-            ))}
-          </div>
-        )}
+            </div>
+          );
+        })}
       </div>
-
     </div>
   );
 }
