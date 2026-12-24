@@ -3,14 +3,16 @@ import type { Billboard } from '../types/billboard';
 import type { Lead } from './OfficeManagerView';
 import { QuoteBuilder, type QuoteDraft } from './QuoteBuilder';
 import { describeServices, itemFromBillboard } from '../lib/quoteItems';
+import { COMPANY } from '../lib/company';
 
 interface ClientPortalViewProps {
   billboards: Billboard[];
   onAddLead: (lead: Lead) => Promise<boolean>;
+  publicOnly: boolean; // посетител или клиент: без примерните договори и фактури
 }
 
-export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProps) {
-  const [activeTab, setActiveTab] = useState<'my_rentals' | 'available' | 'notifications'>('my_rentals');
+export function ClientPortalView({ billboards, onAddLead, publicOnly }: ClientPortalViewProps) {
+  const [activeTab, setActiveTab] = useState<'my_rentals' | 'available' | 'notifications'>(publicOnly ? 'available' : 'my_rentals');
   const [selectedBillboard, setSelectedBillboard] = useState<Billboard | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [clientName, setClientName] = useState('');
@@ -100,6 +102,16 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
   return (
     <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto', fontFamily: 'sans-serif' }}>
       
+      {publicOnly ? (
+        <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, marginBottom: 20 }}>
+          <h2 style={{ margin: 0, color: '#881337' }}>{COMPANY.name}</h2>
+          <p style={{ margin: '6px 0' }}>{COMPANY.tagline}</p>
+          <div>📍 {COMPANY.address}</div>
+          <div><a href={`tel:${COMPANY.phone.replace(/[^\d+]/g, '')}`}>📞 {COMPANY.phone}</a></div>
+          <div><a href={`https://${COMPANY.website}`} target="_blank" rel="noreferrer">🌐 {COMPANY.website}</a></div>
+          <h3 style={{ margin: '16px 0 0', fontSize: 16 }}>Свободни съоръжения ({availableBillboards.length})</h3>
+        </div>
+      ) : (
       <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px', marginBottom: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <div>
@@ -166,6 +178,7 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
           </button>
         </div>
       </div>
+      )}
 
       {activeTab === 'my_rentals' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>

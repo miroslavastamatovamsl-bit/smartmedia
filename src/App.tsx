@@ -52,11 +52,8 @@ const MENU = [
   ['leases', '🏛️ Наеми и разрешителни'],
   ['inventory', '📦 Склад и автомобили'],
   ['quotes', '🧾 Оферти'],
-  ['activity', '📈 Табло и дейности'],
-  ['schema', '🗄️ DB схема']
+  ['activity', '📈 Табло и дейности']
 ];
-
-const TABLES = 'billboards, bookings, design_tasks, maintenance_tasks, activities, permits_and_leases, quotes, quote_items, clients, proforma_invoices, contracts, ppp_records, campaigns, inventory, profiles';
 
 const ROLE_MENU: Record<AppRole, string[]> = {
   client: ['map'],
@@ -72,7 +69,8 @@ export default function App() {
 
 function Shell({ user }: { user: AppUser }) {
   const allowed = user.role ? ROLE_MENU[user.role] : null;
-  const menu = allowed ? MENU.filter(([id]) => allowed.includes(id)) : MENU;
+  // Без вход се вижда само публичната част
+  const menu = MENU.filter(([id]) => (allowed ?? ['map']).includes(id));
   const [tab, setTab] = useState('map');
   const [menuOpen, setMenuOpen] = useState(false);
   const [billboards, setBillboards] = useState<Billboard[]>(DEMO_BILLBOARDS);
@@ -165,7 +163,7 @@ function Shell({ user }: { user: AppUser }) {
   return (
     <div style={{ minHeight: '100vh', background: '#f8fafc', color: '#0f172a', fontFamily: 'sans-serif' }}>
       <header style={{ background: '#881337', color: 'white', padding: 12, display: 'flex', gap: 12, alignItems: 'center', position: 'sticky', top: 0, zIndex: 2000 }}>
-        <button onClick={() => setMenuOpen(o => !o)} style={{ padding: '8px 14px', borderRadius: 8 }}>☰ Меню</button>
+        {menu.length > 1 && <button onClick={() => setMenuOpen(o => !o)} style={{ padding: '8px 14px', borderRadius: 8 }}>☰ Меню</button>}
         <b style={{ flex: 1 }}>SmartMedia ERP — Бургас</b>
         <button onClick={user.exit} title={user.email} style={{ padding: '8px 12px', borderRadius: 8 }}>{user.role ? 'Изход' : 'Вход'}</button>
       </header>
@@ -182,7 +180,7 @@ function Shell({ user }: { user: AppUser }) {
       )}
 
       <main style={{ padding: 12, maxWidth: 1200, margin: '0 auto' }}>
-        {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={addLead} /></>}
+        {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={addLead} publicOnly={user.role === null || user.role === 'client'} /></>}
         {tab === 'admin' && (
           <>
             <DashboardView billboards={billboards} userRole="admin"
@@ -221,7 +219,6 @@ function Shell({ user }: { user: AppUser }) {
         {tab === 'inventory' && <InventoryView items={inventory} onUpdateItems={setInventory} />}
         {tab === 'quotes' && <QuoteBuilder billboards={billboards} />}
         {tab === 'activity' && <Dashboard billboards={billboards} onAddActivity={addActivity} />}
-        {tab === 'schema' && <p>Таблици в Supabase: {TABLES}.</p>}
       </main>
     </div>
   );
