@@ -207,6 +207,7 @@ export function QuoteBuilder({ billboards, initial = {}, readOnly = false }: Quo
               ? <h1 style={{ margin: 0, fontSize: '22px', color: '#881337' }}>{COMPANY.name}</h1>
               : <img src={COMPANY.logo} alt={COMPANY.name} onError={() => setLogoFailed(true)} style={{ maxHeight: 60, maxWidth: 220 }} />}
             <div style={{ fontSize: '11px', color: '#475569', marginTop: '4px' }}>{COMPANY.tagline}</div>
+            <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#0f172a' }}>{COMPANY.legalName}</div>
             <div style={{ fontSize: '11px', color: '#64748b' }}>{COMPANY.address}</div>
             <div style={{ fontSize: '11px', color: '#64748b' }}>{COMPANY.phone} · {COMPANY.email}</div>
             {[['ЕИК', COMPANY.eik], ['ДДС №', COMPANY.vatNumber], ['МОЛ', COMPANY.mol], ['Банка', COMPANY.bank], ['IBAN', COMPANY.iban]]
