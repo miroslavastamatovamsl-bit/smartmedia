@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Map as BillboardMap } from './components/Map';
 import { ClientPortalView } from './components/ClientPortalView';
 import { DashboardView } from './components/DashboardView';
@@ -35,11 +35,6 @@ const DEMO_BILLBOARDS: Billboard[] = [
 
 const now = () => new Date().toISOString();
 
-const DEMO_INVENTORY: InventoryItem[] = [
-  { id: 'i-1', code: 'VIN-4x3', name: 'Винил 4×3', category: 'material', quantity: 12, unit: 'бр.', condition: 'new', updatedAt: now() },
-  { id: 'i-2', code: 'LED-50', name: 'LED прожектор 50W', category: 'equipment', quantity: 8, unit: 'бр.', condition: 'new', updatedAt: now() }
-];
-
 const MENU = [
   ['map', '🗺️ Клиент (Портал и Карта)'],
   ['admin', '📊 Администратор (Kanban)'],
@@ -74,7 +69,7 @@ function Shell({ user }: { user: AppUser }) {
   const [tab, setTab] = useState('map');
   const [menuOpen, setMenuOpen] = useState(false);
   const [billboards, setBillboards] = useState<Billboard[]>(DEMO_BILLBOARDS);
-  const [inventory, setInventory] = useState<InventoryItem[]>(DEMO_INVENTORY);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
   const [routeStops, setRouteStops] = useState<RouteStop[]>([]);
 
@@ -135,10 +130,20 @@ function Shell({ user }: { user: AppUser }) {
       : b)));
   };
 
-  const deductInventory = (itemId: string, quantity: number) => {
-    setInventory(list => list.map(i => (i.id === itemId
-      ? { ...i, quantity: Math.max(0, i.quantity - quantity), updatedAt: now() }
-      : i)));
+  // Наличностите се презареждат при смяна на менюто
+  const loadInventory = useCallback(async () => {
+    const { data } = await supabase.from('inventory').select('*').order('name');
+    setInventory((data ?? []).map(r => ({ ...r, size: r.size ?? undefined, updatedAt: r.updated_at })) as InventoryItem[]);
+  }, []);
+
+  useEffect(() => {
+    if (user.role) void loadInventory();
+  }, [user.role, tab, loadInventory]);
+
+  const deductInventory = async (itemId: string, quantity: number) => {
+    const { error } = await supabase.rpc('move_inventory', { p_item: itemId, p_delta: -quantity, p_note: 'Вложено при обслужване на обект' });
+    if (error) window.alert('Материалът не беше изписан от склада. Проверете наличността.');
+    await loadInventory();
   };
 
   const addLead = async (lead: Lead): Promise<boolean> => {
@@ -156,7 +161,7 @@ function Shell({ user }: { user: AppUser }) {
     <div style={{ height: '65vh', minHeight: 360, borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
       <BillboardMap billboards={billboards} userRole={role} inventory={inventory} routeStops={stops} onSelect={onSelect}
         onSaveNewBillboard={addBillboard} onUpdateBillboard={updateBillboard}
-        onAddActivity={addActivity} onDeductInventory={deductInventory} />
+        onAddActivity={addActivity} onDeductInventory={(id, qty) => void deductInventory(id, qty)} />
     </div>
   );
 
@@ -207,7 +212,7 @@ function Shell({ user }: { user: AppUser }) {
               onOpenReport={id => setPicked({ id, at: Date.now() })} />
             <TechnicianView billboards={billboards} inventory={inventory}
               canUpload={user.role !== null} performedBy={user.email || 'Демо техник'} canDelete={user.role === 'admin'} picked={picked} onAddObject={addObject} onDeleteObject={deleteObject}
-              onAddActivity={(act, c) => { void addActivity(act, c); }} onDeductInventory={deductInventory} />
+              onAddActivity={(act, c) => { void addActivity(act, c); }} onDeductInventory={(id, qty) => void deductInventory(id, qty)} />
             <RouteOptimizerView billboards={billboards} onShowOnMap={setRouteStops} />
           </>
         )}
@@ -216,7 +221,7 @@ function Shell({ user }: { user: AppUser }) {
         {tab === 'campaigns' && <CampaignsView billboards={billboards} />}
         {tab === 'contracts' && <ClientContractsView billboards={billboards} loggedIn={user.role !== null} />}
         {tab === 'leases' && <LandLeaseManagerView billboards={billboards} loggedIn={user.role !== null} />}
-        {tab === 'inventory' && <InventoryView items={inventory} onUpdateItems={setInventory} />}
+        {tab === 'inventory' && <InventoryView loggedIn={user.role !== null} canManage={user.role === 'admin' || user.role === 'office_manager'} />}
         {tab === 'quotes' && <QuoteBuilder billboards={billboards} />}
         {tab === 'activity' && <Dashboard billboards={billboards} onAddActivity={addActivity} />}
       </main>
