@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Billboard } from '../types/billboard';
+import { supabase } from '../lib/supabase';
 
 interface QuoteItemState {
   billboardId: string;
@@ -19,21 +20,35 @@ interface QuoteItemState {
 
 interface QuoteBuilderProps {
   billboards: Billboard[];
-  onClose?: () => void;
-  onQuoteSaved?: () => void;
+  initial?: QuoteDraft;
 }
 
-export function QuoteBuilder({ billboards, onClose, onQuoteSaved }: QuoteBuilderProps) {
-  const [clientName, setClientName] = useState('');
-  const [clientCompany, setClientCompany] = useState('');
-  const [clientEmail, setClientEmail] = useState('');
-  const [clientPhone, setClientPhone] = useState('');
-  const [discountPercent, setDiscountPercent] = useState<number>(0);
+export interface QuoteDraft {
+  clientName?: string;
+  clientCompany?: string;
+  clientEmail?: string;
+  clientPhone?: string;
+  discountPercent?: number;
+  number?: string; // подаден само за вече записана оферта
+  date?: string;
+  items?: QuoteItemState[];
+}
 
-  const [items, setItems] = useState<QuoteItemState[]>([]);
+const newNumber = () => `MM-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
+  const [clientName, setClientName] = useState(initial.clientName ?? '');
+  const [clientCompany, setClientCompany] = useState(initial.clientCompany ?? '');
+  const [clientEmail, setClientEmail] = useState(initial.clientEmail ?? '');
+  const [clientPhone, setClientPhone] = useState(initial.clientPhone ?? '');
+  const [discountPercent, setDiscountPercent] = useState<number>(initial.discountPercent ?? 0);
+
+  const [items, setItems] = useState<QuoteItemState[]>(initial.items ?? []);
   const [selectedBillboardId, setSelectedBillboardId] = useState<string>('');
-  const [quoteNumber] = useState(() => `MM-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
-  const [quoteDate] = useState(() => new Date().toLocaleDateString('bg-BG'));
+  const [quoteNumber, setQuoteNumber] = useState(() => initial.number ?? newNumber());
+  const [quoteDate] = useState(() => initial.date ?? new Date().toLocaleDateString('bg-BG'));
+  const [saved, setSaved] = useState(!!initial.number);
+  const [saving, setSaving] = useState(false);
 
   const parseSqmFromSize = (sizeStr: string): number => {
     try {
@@ -131,6 +146,63 @@ export function QuoteBuilder({ billboards, onClose, onQuoteSaved }: QuoteBuilder
       return;
     }
     window.print();
+  };
+
+  const handleSave = async () => {
+    if (!clientName.trim() || !items.length) {
+      alert('Въведете име на клиента и добавете поне една позиция.');
+      return;
+    }
+    setSaving(true);
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) {
+      alert('Офертата се записва само след вход.');
+      setSaving(false);
+      return;
+    }
+    const { data, error } = await supabase.from('quotes').insert([{
+      quote_number: quoteNumber,
+      client_name: clientName.trim(),
+      client_company: clientCompany,
+      client_email: clientEmail,
+      client_phone: clientPhone,
+      discount_percent: discountPercent,
+      subtotal_amount: Number(rawSubtotal.toFixed(2)),
+      total_amount: Number(grandTotal.toFixed(2)),
+      created_by: auth.user.id
+    }]).select('id').single();
+
+    if (error) {
+      if (error.code === '23505') setQuoteNumber(newNumber());
+      alert(error.code === '23505' ? 'Номерът вече е зает. Генериран е нов, натиснете „Запиши“ отново.' : 'Офертата не беше записана.');
+      setSaving(false);
+      return;
+    }
+
+    const { error: itemsError } = await supabase.from('quote_items').insert(items.map(item => ({
+      quote_id: data.id,
+      billboard_id: item.billboardId,
+      rental_period_days: item.rentalPeriodDays,
+      rental_price: item.rentalPrice,
+      print_required: item.printRequired,
+      print_sqm: item.printSqm,
+      print_price_per_sqm: item.printPricePerSqm,
+      print_total: item.printRequired ? Number((item.printSqm * item.printPricePerSqm).toFixed(2)) : 0,
+      mounting_required: item.mountingRequired,
+      mounting_fee: item.mountingFee,
+      design_required: item.designRequired,
+      design_fee: item.designFee,
+      item_subtotal: Number(calculateItemSubtotal(item).toFixed(2))
+    })));
+
+    if (itemsError) {
+      await supabase.from('quotes').delete().eq('id', data.id);
+      alert('Офертата не беше записана.');
+    } else {
+      setSaved(true);
+      alert(`Оферта ${quoteNumber} е записана.`);
+    }
+    setSaving(false);
   };
 
   return (
@@ -318,29 +390,11 @@ export function QuoteBuilder({ billboards, onClose, onQuoteSaved }: QuoteBuilder
 
         <button
           type="button"
-          onClick={() => {
-            if (items.length === 0) {
-              alert('Моля добавете поне една позиция преди запис!');
-              return;
-            }
-            if (onQuoteSaved) onQuoteSaved();
-            if (onClose) onClose();
-            alert('Офертата беше запазена успешно!');
-          }}
-          style={{
-            flex: 1,
-            backgroundColor: '#16a34a',
-            color: 'white',
-            border: 'none',
-            padding: '12px',
-            borderRadius: '10px',
-            fontWeight: 'bold',
-            fontSize: '14px',
-            cursor: 'pointer',
-            boxShadow: '0 4px 12px rgba(22, 163, 74, 0.3)'
-          }}
+          disabled={saving || saved}
+          onClick={() => void handleSave()}
+          style={{ flex: 1, backgroundColor: saved ? '#64748b' : '#16a34a', color: 'white', border: 'none', padding: '12px', borderRadius: '10px', fontWeight: 'bold', fontSize: '14px' }}
         >
-          💾 Запиши в системата
+          {saved ? '✅ Записана' : saving ? 'Записване…' : '💾 Запиши в системата'}
         </button>
       </div>
 

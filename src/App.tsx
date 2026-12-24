@@ -77,7 +77,6 @@ function Shell({ user }: { user: AppUser }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [billboards, setBillboards] = useState<Billboard[]>(DEMO_BILLBOARDS);
   const [inventory, setInventory] = useState<InventoryItem[]>(DEMO_INVENTORY);
-  const [leads, setLeads] = useState<Lead[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
   const [routeStops, setRouteStops] = useState<RouteStop[]>([]);
 
@@ -144,7 +143,17 @@ function Shell({ user }: { user: AppUser }) {
       : i)));
   };
 
-  const addLead = (lead: Lead) => setLeads(list => [lead, ...list]);
+  const addLead = async (lead: Lead) => {
+    if (!user.role) {
+      window.alert('Демо режим: запитването не се изпраща към офиса. Влезте в профила си.');
+      return;
+    }
+    const { error } = await supabase.from('inquiries').insert([{
+      client_name: lead.clientName, phone: lead.phone, email: lead.email,
+      request: lead.requestedLocations, budget: lead.budgetBgn || null
+    }]);
+    if (error) window.alert('Запитването не беше изпратено. Опитайте отново.');
+  };
 
   const map = (role: UserRole, stops?: RouteStop[], onSelect?: (b: Billboard) => void) => (
     <div style={{ height: '65vh', minHeight: 360, borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
@@ -174,7 +183,7 @@ function Shell({ user }: { user: AppUser }) {
       )}
 
       <main style={{ padding: 12, maxWidth: 1200, margin: '0 auto' }}>
-        {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={addLead} /></>}
+        {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={lead => void addLead(lead)} /></>}
         {tab === 'admin' && (
           <>
             <DashboardView billboards={billboards} userRole="admin"
@@ -205,13 +214,13 @@ function Shell({ user }: { user: AppUser }) {
             <RouteOptimizerView billboards={billboards} onShowOnMap={setRouteStops} />
           </>
         )}
-        {tab === 'office' && <OfficeManagerView billboards={billboards} leads={leads} onAddLead={addLead} loggedIn={user.role !== null} />}
+        {tab === 'office' && <OfficeManagerView billboards={billboards} loggedIn={user.role !== null} />}
         {tab === 'finance' && <FinanceView />}
         {tab === 'campaigns' && <CampaignsView billboards={billboards} />}
         {tab === 'contracts' && <ClientContractsView billboards={billboards} />}
         {tab === 'leases' && <LandLeaseManagerView billboards={billboards} onUpdateBillboard={updateBillboard} />}
         {tab === 'inventory' && <InventoryView items={inventory} onUpdateItems={setInventory} />}
-        {tab === 'quotes' && <QuoteBuilder billboards={billboards} onClose={() => setTab('map')} />}
+        {tab === 'quotes' && <QuoteBuilder billboards={billboards} />}
         {tab === 'activity' && <Dashboard billboards={billboards} onAddActivity={addActivity} />}
         {tab === 'schema' && <p>Таблици в Supabase: {TABLES}.</p>}
       </main>

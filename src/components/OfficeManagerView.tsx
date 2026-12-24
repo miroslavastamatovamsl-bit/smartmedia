@@ -3,6 +3,7 @@ import type { Billboard } from '../types/billboard';
 import { OfficeReports } from './OfficeReports';
 import { TaskBoard } from './TaskBoard';
 import { OccupancyCalendar } from './OccupancyCalendar';
+import { OfficeSales } from './OfficeSales';
 
 export interface Lead {
   id: string;
@@ -51,12 +52,10 @@ export interface SupplyItem {
 
 interface OfficeManagerViewProps {
   billboards: Billboard[];
-  leads: Lead[];
-  onAddLead: (lead: Lead) => void;
   loggedIn: boolean;
 }
 
-export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: OfficeManagerViewProps) {
+export function OfficeManagerView({ billboards, loggedIn }: OfficeManagerViewProps) {
   const [activeTab, setActiveTab] = useState<'occupancy' | 'reports' | 'tasks' | 'proofs' | 'logistics' | 'catalog' | 'crm' | 'settings'>('reports');
 
   const [proofs, setProofs] = useState<DesignProof[]>([
@@ -119,12 +118,6 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
   const [newSupplyQty, setNewSupplyQty] = useState('');
   const [newSupplyPriority, setNewSupplyPriority] = useState<'high' | 'medium' | 'low'>('medium');
 
-  const [isNewLeadOpen, setIsNewLeadOpen] = useState(false);
-  const [newLeadClient, setNewLeadClient] = useState('');
-  const [newLeadPhone, setNewLeadPhone] = useState('');
-  const [newLeadReq, setNewLeadReq] = useState('');
-  const [newLeadBudget, setNewLeadBudget] = useState(0);
-
   const handleCreateProof = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProofClient || !newProofFile) return;
@@ -183,28 +176,6 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
     setNewSupplyQty('');
   };
 
-  const handleCreateLead = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newLeadClient) return;
-    const l: Lead = {
-      id: `lead-${Date.now()}`,
-      clientName: newLeadClient.trim(),
-      phone: newLeadPhone,
-      email: '',
-      requestedLocations: newLeadReq,
-      budgetBgn: newLeadBudget,
-      status: 'new',
-      assignedSales: 'Георги Димитров',
-      createdAt: new Date().toISOString().split('T')[0]
-    };
-    onAddLead(l);
-    setIsNewLeadOpen(false);
-    setNewLeadClient('');
-    setNewLeadPhone('');
-    setNewLeadReq('');
-    setNewLeadBudget(0);
-  };
-
   const totalCatalogPrice = billboards.reduce((sum, b) => sum + b.monthlyPrice, 0);
   const discountedCatalogPrice = Math.round(totalCatalogPrice * (1 - catalogDiscount / 100));
 
@@ -223,9 +194,6 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
           </div>
 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {activeTab === 'crm' && (
-              <button onClick={() => setIsNewLeadOpen(true)} style={{ backgroundColor: '#16a34a', color: 'white', border: 'none', padding: '9px 14px', borderRadius: '8px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>➕ Нов CRM Запитване</button>
-            )}
             {activeTab === 'proofs' && (
               <button onClick={() => setIsNewProofOpen(true)} style={{ backgroundColor: '#881337', color: 'white', border: 'none', padding: '9px 14px', borderRadius: '8px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>🎨 Приеми Визия</button>
             )}
@@ -244,7 +212,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
         <div style={{ display: 'flex', gap: '6px', marginTop: '16px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px', overflowX: 'auto' }}>
           {[
             { id: 'reports', label: '📷 Фотоотчети' },
-            { id: 'crm', label: `📞 CRM Запитвания (${leads.length})` },
+            { id: 'crm', label: '📞 Запитвания и оферти' },
             { id: 'tasks', label: '🔧 Монтаж и сигнали' },
             { id: 'occupancy', label: '📅 Заетост' },
             { id: 'proofs', label: `🎨 Визии & Печат` },
@@ -275,26 +243,7 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
 
       {activeTab === 'reports' && <OfficeReports billboards={billboards} loggedIn={loggedIn} />}
 
-      {activeTab === 'crm' && (
-        <div style={{ backgroundColor: 'white', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '16px' }}>
-          <h3 style={{ marginTop: 0, color: '#16a34a', fontSize: '15px' }}>📞 CRM Входящи Запитвания ({leads.length})</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {leads.map(l => (
-              <div key={l.id} style={{ border: '1px solid #e2e8f0', padding: '14px', borderRadius: '8px', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                <div>
-                  <div style={{ fontWeight: 'bold', fontSize: '14px', color: '#0f172a' }}>{l.clientName}</div>
-                  <div style={{ fontSize: '12px', color: '#475569', marginTop: '2px' }}>📞 {l.phone} {l.email ? `| ✉️ ${l.email}` : ''}</div>
-                  <div style={{ fontSize: '12px', color: '#881337', marginTop: '4px', fontWeight: 'bold' }}>📍 {l.requestedLocations}</div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#16a34a' }}>{l.budgetBgn} €</div>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>Постъпило на: {l.createdAt}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {activeTab === 'crm' && <OfficeSales billboards={billboards} loggedIn={loggedIn} />}
 
       {activeTab === 'occupancy' && <OccupancyCalendar billboards={billboards} loggedIn={loggedIn} />}
 
@@ -465,24 +414,6 @@ export function OfficeManagerView({ billboards, leads, onAddLead, loggedIn }: Of
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
                 <button type="button" onClick={() => setIsNewSupplyOpen(false)}>Отказ</button>
                 <button type="submit" style={{ background: '#334155', color: 'white', padding: '6px 12px', border: 'none', borderRadius: '4px' }}>Запиши</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {isNewLeadOpen && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '12px', width: 'min(380px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
-            <h3>📞 Нов CRM Лид</h3>
-            <form onSubmit={handleCreateLead} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <input required placeholder="Клиент *" value={newLeadClient} onChange={e => setNewLeadClient(e.target.value)} style={{ padding: '8px' }} />
-              <input placeholder="Телефон" value={newLeadPhone} onChange={e => setNewLeadPhone(e.target.value)} style={{ padding: '8px' }} />
-              <input placeholder="Заявено търсене" value={newLeadReq} onChange={e => setNewLeadReq(e.target.value)} style={{ padding: '8px' }} />
-              <input type="number" placeholder="Бюджет (€)" value={newLeadBudget} onChange={e => setNewLeadBudget(Number(e.target.value))} style={{ padding: '8px' }} />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
-                <button type="button" onClick={() => setIsNewLeadOpen(false)}>Отказ</button>
-                <button type="submit" style={{ background: '#16a34a', color: 'white', padding: '6px 12px', border: 'none', borderRadius: '4px' }}>Запиши</button>
               </div>
             </form>
           </div>
