@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Billboard } from '../types/billboard';
 import { supabase } from '../lib/supabase';
+import { itemsFromRequest } from '../lib/quoteItems';
 import { QuoteBuilder, type QuoteDraft } from './QuoteBuilder';
 
 interface Inquiry {
@@ -167,7 +168,7 @@ export function OfficeSales({ billboards, loggedIn }: { billboards: Billboard[];
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" style={button} onClick={() => setDraft({
               key: i.id,
-              value: { clientName: i.client_name, clientPhone: i.phone ?? '', clientEmail: i.email ?? '' }
+              value: { clientName: i.client_name, clientPhone: i.phone ?? '', clientEmail: i.email ?? '', items: itemsFromRequest(i.request ?? '', billboards) }
             })}>🧾 Оферта</button>
             <button type="button" style={danger} onClick={() => {
               if (window.confirm(`Да се изтрие ли запитването от ${i.client_name}?`)) void change(supabase.from('inquiries').delete().eq('id', i.id).select('id'));

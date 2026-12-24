@@ -143,16 +143,15 @@ function Shell({ user }: { user: AppUser }) {
       : i)));
   };
 
-  const addLead = async (lead: Lead) => {
+  const addLead = async (lead: Lead): Promise<boolean> => {
     if (!user.role) {
-      window.alert('Демо режим: запитването не се изпраща към офиса. Влезте в профила си.');
-      return;
+      return false;
     }
     const { error } = await supabase.from('inquiries').insert([{
       client_name: lead.clientName, phone: lead.phone, email: lead.email,
       request: lead.requestedLocations, budget: lead.budgetBgn || null
     }]);
-    if (error) window.alert('Запитването не беше изпратено. Опитайте отново.');
+    return !error;
   };
 
   const map = (role: UserRole, stops?: RouteStop[], onSelect?: (b: Billboard) => void) => (
@@ -183,7 +182,7 @@ function Shell({ user }: { user: AppUser }) {
       )}
 
       <main style={{ padding: 12, maxWidth: 1200, margin: '0 auto' }}>
-        {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={lead => void addLead(lead)} /></>}
+        {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={addLead} /></>}
         {tab === 'admin' && (
           <>
             <DashboardView billboards={billboards} userRole="admin"

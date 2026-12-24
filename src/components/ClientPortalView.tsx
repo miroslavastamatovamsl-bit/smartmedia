@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import type { Billboard } from '../types/billboard';
 import type { Lead } from './OfficeManagerView';
+import { QuoteBuilder, type QuoteDraft } from './QuoteBuilder';
+import { describeServices, itemFromBillboard } from '../lib/quoteItems';
 
 interface ClientPortalViewProps {
   billboards: Billboard[];
-  onAddLead: (lead: Lead) => void;
+  onAddLead: (lead: Lead) => Promise<boolean>;
 }
 
 export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProps) {
@@ -16,7 +18,9 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
   const [email, setEmail] = useState('');
   const [budget, setBudget] = useState<number | ''>('');
   const [periodMonths, setPeriodMonths] = useState(3);
-  const [submittedMessage, setSubmittedMessage] = useState(false);
+  const [sent, setSent] = useState<boolean | null>(null);
+  const [services, setServices] = useState({ print: true, mounting: true, design: false });
+  const [offer, setOffer] = useState<QuoteDraft | null>(null);
 
   const myBillboards = billboards.filter(b => b.counterparty === 'Телеком България' || b.status === 'occupied');
   const availableBillboards = billboards.filter(b => b.status === 'available');
@@ -33,7 +37,7 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
       id: 'notif-2',
       type: 'info',
       title: '💳 Предстояща фактура',
-      message: 'Фактура №2026-1284 за месечен наем на BS-002 (1 400 лв. без ДДС) е издадена с падеж 30.12.2026 г.',
+      message: 'Фактура №2026-1284 за месечен наем на BS-002 (1 400 € без ДДС) е издадена с падеж 30.12.2026 г.',
       date: '2026-12-21'
     },
     {
@@ -49,10 +53,10 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
     setSelectedBillboard(b);
     setBudget(b.monthlyPrice * 3);
     setIsModalOpen(true);
-    setSubmittedMessage(false);
+    setSent(null);
   };
 
-  const handleSubmitRequest = (e: React.FormEvent) => {
+  const handleSubmitRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientName || !phone || !selectedBillboard) return;
 
@@ -61,23 +65,37 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
       clientName: clientName.trim(),
       phone: phone.trim(),
       email: email.trim(),
-      requestedLocations: `${selectedBillboard.code} (${selectedBillboard.title}) - ${periodMonths} мес.`,
+      requestedLocations: `${selectedBillboard.code} (${selectedBillboard.title}) - ${periodMonths} мес. ${describeServices(services)}`,
       budgetBgn: Number(budget) || (selectedBillboard.monthlyPrice * periodMonths),
       status: 'new',
       assignedSales: 'Георги Димитров',
       createdAt: new Date().toISOString().split('T')[0]
     };
 
-    onAddLead(newLead);
-    setSubmittedMessage(true);
-    setTimeout(() => {
-      setIsModalOpen(false);
-      setSubmittedMessage(false);
-      setClientName('');
-      setPhone('');
-      setEmail('');
-    }, 1500);
+    const ok = await onAddLead(newLead);
+    setSent(ok);
+    setOffer({
+      clientName: newLead.clientName,
+      clientPhone: newLead.phone,
+      clientEmail: newLead.email,
+      items: [itemFromBillboard(selectedBillboard, periodMonths, services)]
+    });
+    setIsModalOpen(false);
   };
+
+  if (offer) {
+    return (
+      <div>
+        <div className="no-print" style={{ padding: 12, borderRadius: 8, marginBottom: 12, fontWeight: 'bold', background: sent ? '#dcfce7' : '#fef3c7', color: sent ? '#15803d' : '#92400e' }}>
+          {sent
+            ? '✅ Заявката е изпратена. Офис мениджърът ще се свърже с вас.'
+            : '⚠️ Заявката НЕ е изпратена към офиса (изисква се вход). Офертата по-долу е само за преглед.'}
+        </div>
+        <button type="button" className="no-print" onClick={() => setOffer(null)} style={{ padding: '10px 14px', marginBottom: 8, borderRadius: 8 }}>← Назад</button>
+        <QuoteBuilder billboards={billboards} initial={offer} readOnly />
+      </div>
+    );
+  }
 
   return (
     <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto', fontFamily: 'sans-serif' }}>
@@ -169,7 +187,7 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
                 <div style={{ backgroundColor: '#f8fafc', padding: '10px', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px', fontSize: '12px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                     <span style={{ color: '#64748b' }}>Месечен наем:</span>
-                    <b style={{ color: '#881337' }}>{b.monthlyPrice} лв.</b>
+                    <b style={{ color: '#881337' }}>{b.monthlyPrice} €</b>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                     <span style={{ color: '#64748b' }}>Краен срок на договора:</span>
@@ -244,7 +262,7 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
                 <h3 style={{ margin: '0 0 6px 0', fontSize: '15px', color: '#0f172a' }}>{b.title}</h3>
                 <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '10px' }}>{b.address}</div>
                 <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#881337', marginBottom: '12px' }}>
-                  {b.monthlyPrice} лв. <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 'normal' }}>/ месец (без ДДС)</span>
+                  {b.monthlyPrice} € <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 'normal' }}>/ месец (без ДДС)</span>
                 </div>
               </div>
 
@@ -276,14 +294,9 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
               📩 Заявка за Наем / Удължаване: {selectedBillboard.code}
             </h3>
             <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '14px' }}>
-              {selectedBillboard.title} ({selectedBillboard.monthlyPrice} лв./мес.)
+              {selectedBillboard.title} ({selectedBillboard.monthlyPrice} €/мес.)
             </div>
 
-            {submittedMessage ? (
-              <div style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '16px', borderRadius: '8px', textAlign: 'center', fontWeight: 'bold', fontSize: '13px' }}>
-                ✅ Заявката ви беше изпратена успешно! Офис мениджърът ще се свърже с вас.
-              </div>
-            ) : (
               <form onSubmit={handleSubmitRequest} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <div>
                   <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Име на фирма / Клиент *</label>
@@ -311,9 +324,15 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
                   </div>
 
                   <div>
-                    <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Очакван Бюджет (лв.)</label>
+                    <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Очакван Бюджет (€)</label>
                     <input type="number" value={budget} onChange={e => setBudget(Number(e.target.value))} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', marginTop: '4px', boxSizing: 'border-box' }} />
                   </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', fontSize: '13px' }}>
+                  {([['print', 'Печат'], ['mounting', 'Монтаж'], ['design', 'Дизайн']] as const).map(([key, label]) => (
+                    <label key={key}><input type="checkbox" checked={services[key]} onChange={e => setServices({ ...services, [key]: e.target.checked })} /> {label}</label>
+                  ))}
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}>
@@ -321,7 +340,6 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
                   <button type="submit" style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', background: '#881337', color: 'white', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px' }}>Изпрати Заявката</button>
                 </div>
               </form>
-            )}
           </div>
         </div>
       )}

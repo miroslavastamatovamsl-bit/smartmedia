@@ -1,26 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Billboard } from '../types/billboard';
 import { supabase } from '../lib/supabase';
-
-interface QuoteItemState {
-  billboardId: string;
-  billboardCode: string;
-  billboardTitle: string;
-  size: string;
-  rentalPeriodDays: number;
-  rentalPrice: number;
-  printRequired: boolean;
-  printSqm: number;
-  printPricePerSqm: number;
-  mountingRequired: boolean;
-  mountingFee: number;
-  designRequired: boolean;
-  designFee: number;
-}
+import { COMPANY } from '../lib/company';
+import { itemFromBillboard, type QuoteItemState } from '../lib/quoteItems';
 
 interface QuoteBuilderProps {
   billboards: Billboard[];
   initial?: QuoteDraft;
+  readOnly?: boolean; // изглед за клиента: без редакция на цени и без запис
 }
 
 export interface QuoteDraft {
@@ -36,7 +23,7 @@ export interface QuoteDraft {
 
 const newNumber = () => `MM-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
+export function QuoteBuilder({ billboards, initial = {}, readOnly = false }: QuoteBuilderProps) {
   const [clientName, setClientName] = useState(initial.clientName ?? '');
   const [clientCompany, setClientCompany] = useState(initial.clientCompany ?? '');
   const [clientEmail, setClientEmail] = useState(initial.clientEmail ?? '');
@@ -50,19 +37,12 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
   const [saved, setSaved] = useState(!!initial.number);
   const [saving, setSaving] = useState(false);
 
-  const parseSqmFromSize = (sizeStr: string): number => {
-    try {
-      const match = sizeStr.match(/(\d+)\s*x\s*(\d+)/i);
-      if (match && match[1] && match[2]) {
-        const widthM = parseFloat(match[1]);
-        const heightM = parseFloat(match[2]);
-        return Number((widthM * heightM).toFixed(2));
-      }
-    } catch {
-      return 12.0;
-    }
-    return 12.0;
-  };
+  const [isDemo, setIsDemo] = useState(true);
+  const [logoFailed, setLogoFailed] = useState(false);
+
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data }) => setIsDemo(!data.session));
+  }, []);
 
   const handleAddBillboardToQuote = () => {
     if (!selectedBillboardId) return;
@@ -74,23 +54,7 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
       return;
     }
 
-    const sqm = parseSqmFromSize(b.size);
-
-    const newItem: QuoteItemState = {
-      billboardId: b.id,
-      billboardCode: b.code,
-      billboardTitle: b.title,
-      size: b.size,
-      rentalPeriodDays: 14,
-      rentalPrice: Math.round(b.monthlyPrice / 2),
-      printRequired: true,
-      printSqm: sqm,
-      printPricePerSqm: 8.50,
-      mountingRequired: true,
-      mountingFee: 75.0,
-      designRequired: false,
-      designFee: 40.0,
-    };
+    const newItem = itemFromBillboard(b);
 
     setItems([...items, newItem]);
     setSelectedBillboardId('');
@@ -130,7 +94,8 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
     return rent + print + mount + design;
   };
 
-  const rawSubtotal = items.reduce((sum, item) => sum + calculateItemSubtotal(item), 0);
+  const selected = items.filter(item => item.included !== false);
+  const rawSubtotal = selected.reduce((sum, item) => sum + calculateItemSubtotal(item), 0);
   const discountAmount = (rawSubtotal * discountPercent) / 100;
   const netSubtotal = rawSubtotal - discountAmount;
   const vatAmount = netSubtotal * 0.20;
@@ -141,7 +106,7 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
       alert('Моля въведете име на клиента преди генериране на PDF!');
       return;
     }
-    if (items.length === 0) {
+    if (selected.length === 0) {
       alert('Моля добавете поне една позиция в офертата!');
       return;
     }
@@ -149,7 +114,7 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
   };
 
   const handleSave = async () => {
-    if (!clientName.trim() || !items.length) {
+    if (!clientName.trim() || !selected.length) {
       alert('Въведете име на клиента и добавете поне една позиция.');
       return;
     }
@@ -179,7 +144,7 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
       return;
     }
 
-    const { error: itemsError } = await supabase.from('quote_items').insert(items.map(item => ({
+    const { error: itemsError } = await supabase.from('quote_items').insert(selected.map(item => ({
       quote_id: data.id,
       billboard_id: item.billboardId,
       rental_period_days: item.rentalPeriodDays,
@@ -225,6 +190,9 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
             background: white !important;
             font-family: Arial, sans-serif;
           }
+          .leaflet-container {
+            display: none !important;
+          }
           .no-print {
             display: none !important;
           }
@@ -235,12 +203,19 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
         
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '3px solid #881337', paddingBottom: '14px', marginBottom: '16px' }}>
           <div>
-            <h1 style={{ margin: 0, fontSize: '22px', color: '#881337', fontWeight: 'bold' }}>MART MEDIA</h1>
-            <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>OUTDOOR ADVERTISING AGENCY</div>
-            <div style={{ fontSize: '11px', color: '#64748b' }}>гр. Бургас, ул. „Ген. Гурко“ № 40, ет. 1</div>
+            {logoFailed
+              ? <h1 style={{ margin: 0, fontSize: '22px', color: '#881337' }}>{COMPANY.name}</h1>
+              : <img src={COMPANY.logo} alt={COMPANY.name} onError={() => setLogoFailed(true)} style={{ maxHeight: 60, maxWidth: 220 }} />}
+            <div style={{ fontSize: '11px', color: '#475569', marginTop: '4px' }}>{COMPANY.tagline}</div>
+            <div style={{ fontSize: '11px', color: '#64748b' }}>{COMPANY.address}</div>
+            <div style={{ fontSize: '11px', color: '#64748b' }}>{COMPANY.phone} · {COMPANY.email}</div>
+            {[['ЕИК', COMPANY.eik], ['ДДС №', COMPANY.vatNumber], ['МОЛ', COMPANY.mol], ['Банка', COMPANY.bank], ['IBAN', COMPANY.iban]]
+              .filter(([, value]) => value)
+              .map(([label, value]) => <div key={label} style={{ fontSize: '11px', color: '#64748b' }}>{label}: {value}</div>)}
           </div>
           <div style={{ textAlign: 'right' }}>
-            <h2 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>ОФЕРТА № {quoteNumber}</h2>
+            <h2 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>{readOnly ? 'ПРЕДВАРИТЕЛНА ОФЕРТА' : `ОФЕРТА № ${quoteNumber}`}</h2>
+            {isDemo && <div style={{ color: '#dc2626', fontWeight: 'bold', fontSize: '13px' }}>ДЕМО – невалидна оферта</div>}
             <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>Дата: {quoteDate}</div>
             <div style={{ fontSize: '12px', color: '#64748b' }}>Валидност: 14 дни</div>
           </div>
@@ -256,6 +231,7 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
           </div>
         </div>
 
+        {!readOnly && (<>
         <div className="no-print" style={{ backgroundColor: 'white', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
           <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#0f172a' }}>👤 Попълване на данни за клиента</h4>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
@@ -278,6 +254,7 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
             <button type="button" onClick={handleAddBillboardToQuote} style={{ backgroundColor: '#0284c7', color: 'white', border: 'none', padding: '8px 14px', borderRadius: '6px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>+ Добави</button>
           </div>
         </div>
+        </>)}
 
         {items.length > 0 && (
           <div style={{ marginBottom: '16px' }}>
@@ -285,45 +262,48 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {items.map((item, idx) => (
-                <div key={item.billboardId} style={{ border: '1px solid #cbd5e1', borderRadius: '8px', padding: '10px', backgroundColor: 'white' }}>
+                <div key={item.billboardId} className={item.included === false ? 'no-print' : undefined} style={{ opacity: item.included === false ? 0.5 : 1, border: '1px solid #cbd5e1', borderRadius: '8px', padding: '10px', backgroundColor: 'white' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                     <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#881337' }}>
-                      #{idx + 1}. {item.billboardCode} - {item.billboardTitle} ({item.size})
+                      <input type="checkbox" className="no-print" aria-label="Включи в офертата" checked={item.included !== false}
+                        onChange={(e) => updateItem(idx, { included: e.target.checked })} style={{ marginRight: 6, width: 18, height: 18, verticalAlign: 'middle' }} />
+                      #{items.slice(0, idx).filter(i => i.included !== false).length + 1}. {item.billboardCode} - {item.billboardTitle} ({item.size})
                     </span>
-                    <button type="button" onClick={() => handleRemoveItem(idx)} className="no-print" style={{ color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px' }}>🗑️ Премахни</button>
+                    {!readOnly && <button type="button" onClick={() => handleRemoveItem(idx)} className="no-print" style={{ color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px' }}>🗑️ Премахни</button>}
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px', fontSize: '11px' }}>
                     <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
-                      <strong>Наем:</strong> {item.rentalPeriodDays} дни ({item.rentalPrice} €)
-                      <div className="no-print" style={{ marginTop: '4px' }}>
+                      <strong>Наем:</strong> {item.rentalPeriodDays} дни ({item.rentalPrice ? `${item.rentalPrice} €` : 'по договаряне'})
+                      {!readOnly && <div className="no-print" style={{ marginTop: '4px' }}>
                         <select value={item.rentalPeriodDays} onChange={(e) => updateItem(idx, { rentalPeriodDays: Number(e.target.value) })} style={{ fontSize: '10px' }}>
                           <option value={14}>14 дни</option>
                           <option value={28}>28 дни</option>
                           <option value={30}>1 месец</option>
+                          {![14, 28, 30].includes(item.rentalPeriodDays) && <option value={item.rentalPeriodDays}>{item.rentalPeriodDays} дни</option>}
                         </select>
-                      </div>
+                      </div>}
                     </div>
 
                     <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
                       <strong>Печат:</strong> {item.printRequired ? `${(item.printSqm * item.printPricePerSqm).toFixed(2)} €` : 'Не'}
-                      <div className="no-print" style={{ marginTop: '4px' }}>
+                      {!readOnly && <div className="no-print" style={{ marginTop: '4px' }}>
                         <label><input type="checkbox" checked={item.printRequired} onChange={(e) => updateItem(idx, { printRequired: e.target.checked })} /> Печат</label>
-                      </div>
+                      </div>}
                     </div>
 
                     <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
                       <strong>Монтаж:</strong> {item.mountingRequired ? `${item.mountingFee} €` : 'Не'}
-                      <div className="no-print" style={{ marginTop: '4px' }}>
+                      {!readOnly && <div className="no-print" style={{ marginTop: '4px' }}>
                         <label><input type="checkbox" checked={item.mountingRequired} onChange={(e) => updateItem(idx, { mountingRequired: e.target.checked })} /> Монтаж</label>
-                      </div>
+                      </div>}
                     </div>
 
                     <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
                       <strong>Дизайн:</strong> {item.designRequired ? `${item.designFee} €` : 'Има визия'}
-                      <div className="no-print" style={{ marginTop: '4px' }}>
+                      {!readOnly && <div className="no-print" style={{ marginTop: '4px' }}>
                         <label><input type="checkbox" checked={item.designRequired} onChange={(e) => updateItem(idx, { designRequired: e.target.checked })} /> Дизайн</label>
-                      </div>
+                      </div>}
                     </div>
                   </div>
 
@@ -338,10 +318,10 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
 
         {items.length > 0 && (
           <div style={{ backgroundColor: 'white', padding: '12px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '16px' }}>
-            <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            {!readOnly && <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
               <span style={{ fontSize: '12px', color: '#64748b' }}>Отстъпка (%):</span>
               <input type="number" min="0" max="50" value={discountPercent} onChange={(e) => setDiscountPercent(Number(e.target.value))} style={{ width: '70px', padding: '4px', textAlign: 'right', fontSize: '12px' }} />
-            </div>
+            </div>}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '12px', textAlign: 'right' }}>
               <div>Междинна сума: <b>{rawSubtotal.toFixed(2)} €</b></div>
@@ -355,15 +335,12 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
           </div>
         )}
 
-        <div style={{ backgroundColor: '#0f172a', color: 'white', padding: '12px', borderRadius: '8px', fontSize: '11px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
-            <div style={{ fontWeight: 'bold', fontSize: '12px', color: '#fb7185' }}>MART MEDIA OUTDOOR ADVERTISING</div>
-            <div>📍 гр. Бургас, ул. „Ген. Гурко“ № 40, ет. 1</div>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <div>📞 056 / 80 15 11 | ✉️ office@martmedia.bg</div>
-            <div>🌐 martmedia.bg</div>
-          </div>
+        <div style={{ fontSize: '11px', color: '#64748b', marginBottom: 8 }}>
+          {readOnly && 'Цените са ориентировъчни. Офертата се потвърждава от офиса. '}Валидност 14 дни.
+        </div>
+
+        <div style={{ borderTop: '3px solid #881337', paddingTop: 8, fontSize: '11px', textAlign: 'center' }}>
+          <b>{COMPANY.name}</b> · {COMPANY.address} · {COMPANY.phone} · {COMPANY.email} · {COMPANY.website}
         </div>
 
       </div>
@@ -388,14 +365,14 @@ export function QuoteBuilder({ billboards, initial = {} }: QuoteBuilderProps) {
           📄 Генерирай & Свали PDF оферта
         </button>
 
-        <button
+        {!readOnly && <button
           type="button"
           disabled={saving || saved}
           onClick={() => void handleSave()}
           style={{ flex: 1, backgroundColor: saved ? '#64748b' : '#16a34a', color: 'white', border: 'none', padding: '12px', borderRadius: '10px', fontWeight: 'bold', fontSize: '14px' }}
         >
           {saved ? '✅ Записана' : saving ? 'Записване…' : '💾 Запиши в системата'}
-        </button>
+        </button>}
       </div>
 
     </div>
