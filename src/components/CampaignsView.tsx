@@ -1,205 +1,196 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Billboard } from '../types/billboard';
 
-export interface CampaignItem {
+interface Campaign {
   id: string;
-  clientName: string;
+  client_name: string;
   title: string;
-  billboardCode: string;
-  startDate: string;
-  endDate: string;
+  billboard_code: string;
+  start_date: string;
+  end_date: string;
   status: 'planned' | 'active' | 'completed' | 'cancelled';
-  printHouse: string;
-  vinylSpec: string;
+  print_house: string | null;
+  vinyl_spec: string | null;
 }
 
-interface CampaignsViewProps {
-  billboards: Billboard[];
+interface Material {
+  id: string;
+  code: string;
+  name: string;
+  quantity: number;
+  unit: string;
 }
 
-export function CampaignsView({ billboards }: CampaignsViewProps) {
-  const [campaigns, setCampaigns] = useState<CampaignItem[]>([]);
-  const [loading, setLoading] = useState(true);
+const field = { padding: 10, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 16, width: '100%', boxSizing: 'border-box' } as const;
+const card = { border: '1px solid #cbd5e1', borderRadius: 12, padding: 12, marginBottom: 12, background: 'white' } as const;
+const button = { padding: '10px 12px', borderRadius: 8, border: 'none', background: '#881337', color: 'white', fontWeight: 'bold', cursor: 'pointer' } as const;
 
-  const [clientName, setClientName] = useState('');
-  const [title, setTitle] = useState('');
-  const [billboardCode, setBillboardCode] = useState('BS-001');
-  const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
-  const [endDate, setEndDate] = useState('2026-12-31');
-  const [printHouse, setPrintHouse] = useState('Супер Принт ООД');
-  const [vinylSpec, setVinylSpec] = useState('510g Frontlit Laminated');
-  const [deductMaterial, setDeductMaterial] = useState(true);
+const localDate = (date = new Date()) => date.toLocaleDateString('sv-SE'); // YYYY-MM-DD в местно време
+const nextMonth = () => { const d = new Date(); d.setMonth(d.getMonth() + 1); return localDate(d); };
+const bg = (date: string) => date.split('-').reverse().join('.');
 
-  useEffect(() => {
-    fetchCampaigns();
+export function CampaignsView({ billboards }: { billboards: Billboard[] }) {
+  const empty = () => ({ client_name: '', title: '', billboard_code: '', start_date: localDate(), end_date: nextMonth(), print_house: '', vinyl_spec: '' });
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [materials, setMaterials] = useState<Material[]>([]);
+  const [form, setForm] = useState(empty);
+  const [materialId, setMaterialId] = useState('');
+  const [quantity, setQuantity] = useState(1);
+  const [showDone, setShowDone] = useState(false);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const [list, stock] = await Promise.all([
+      supabase.from('campaigns').select('*').order('start_date', { ascending: false }),
+      supabase.from('inventory').select('id, code, name, quantity, unit').order('name')
+    ]);
+    if (list.error) setMessage('Кампаниите не могат да се заредят.');
+    else setCampaigns(list.data as Campaign[]);
+    setMaterials((stock.data ?? []) as Material[]);
   }, []);
 
-  const fetchCampaigns = async () => {
-    setLoading(true);
-    const { data, error } = await supabase.from('campaigns').select('*').order('created_at', { ascending: false });
-    if (!error && data) {
-      setCampaigns(data.map(c => ({
-        id: c.id,
-        clientName: c.client_name,
-        title: c.title,
-        billboardCode: c.billboard_code,
-        startDate: c.start_date,
-        endDate: c.end_date,
-        status: c.status,
-        printHouse: c.print_house || '',
-        vinylSpec: c.vinyl_spec || ''
-      })));
-    }
-    setLoading(false);
+  useEffect(() => { void load(); }, [load]);
+
+  const set = (key: keyof ReturnType<typeof empty>) => (e: { target: { value: string } }) =>
+    setForm(f => ({ ...f, [key]: e.target.value }));
+
+  // Предлага винила според размера на билборда; може да се смени
+  const chooseBillboard = (code: string) => {
+    setForm(f => ({ ...f, billboard_code: code }));
+    const b = billboards.find(x => x.code === code);
+    if (!b) return;
+    const vinyl = b.size === '8x3' || b.type === 'megaboard' ? 'MAT-83-N' : 'MAT-43-N';
+    setMaterialId(materials.find(m => m.code === vinyl)?.id ?? '');
   };
 
-  const handleCreateCampaign = async (e: React.FormEvent) => {
+  const create = async (e: FormEvent) => {
     e.preventDefault();
-    if (!clientName || !title) return;
-
-    const newCampaignId = `camp-${Date.now()}`;
-    const newCamp: CampaignItem = {
-      id: newCampaignId,
-      clientName: clientName.trim(),
-      title: title.trim(),
-      billboardCode,
-      startDate,
-      endDate,
-      status: 'active',
-      printHouse,
-      vinylSpec
-    };
-
-    // 1. Запис на кампанията в Supabase
-    const { error: campError } = await supabase.from('campaigns').insert([{
-      id: newCamp.id,
-      client_name: newCamp.clientName,
-      title: newCamp.title,
-      billboard_code: newCamp.billboardCode,
-      start_date: newCamp.startDate,
-      end_date: newCamp.endDate,
-      status: newCamp.status,
-      print_house: newCamp.printHouse,
-      vinyl_spec: newCamp.vinylSpec
-    }]);
-
-    if (campError) {
-      alert('Грешка при запис на кампания: ' + campError.message);
+    if (form.end_date < form.start_date) {
+      setMessage('Крайната дата е преди началната.');
       return;
     }
-
-    // 2. Автоматично изписване на материали от склада
-    if (deductMaterial) {
-      const targetB = billboards.find(b => b.code === billboardCode);
-      const isMega = targetB?.size === '8x3' || targetB?.type === 'megaboard';
-      const itemCode = isMega ? 'MAT-83-N' : 'MAT-43-N';
-
-      const { data: invItems } = await supabase.from('inventory').select('*').eq('code', itemCode);
-      if (invItems && invItems.length > 0) {
-        const inv = invItems[0];
-        const newQty = Math.max(0, inv.quantity - 1);
-        await supabase.from('inventory').update({ quantity: newQty, updated_at: new Date().toISOString() }).eq('id', inv.id);
-        alert(`📦 Автоматично бе изписан 1 бр. "${inv.name}" от склада в Supabase! (Остават: ${newQty} бр.)`);
-      }
+    const material = materials.find(m => m.id === materialId);
+    if (material && quantity > material.quantity) {
+      setMessage(`Няма достатъчна наличност: ${material.quantity} ${material.unit}.`);
+      return;
     }
-
-    setCampaigns([newCamp, ...campaigns]);
-    setClientName('');
-    setTitle('');
+    setBusy(true);
+    setMessage('');
+    const { error } = await supabase.from('campaigns').insert([{
+      ...form,
+      id: crypto.randomUUID(),
+      client_name: form.client_name.trim(),
+      title: form.title.trim(),
+      status: form.start_date > localDate() ? 'planned' : 'active'
+    }]);
+    if (error) {
+      setMessage(error.code === '23P01'
+        ? 'Билбордът вече е зает от друга кампания в този период.'
+        : 'Кампанията не беше записана. Проверете връзката и правата си.');
+      setBusy(false);
+      return;
+    }
+    let result = '✅ Кампанията е записана.';
+    if (material) {
+      const { data: left, error: stockError } = await supabase.rpc('move_inventory', {
+        p_item: material.id, p_delta: -quantity,
+        p_note: `Кампания „${form.title.trim()}“ · ${form.billboard_code}`
+      });
+      result += stockError
+        ? ' Материалът НЕ беше изписан – направете го от меню „Склад“.'
+        : ` Изписани ${quantity} ${material.unit} ${material.name}, остават ${left}.`;
+    }
+    setForm(empty());
+    setMaterialId('');
+    setQuantity(1);
+    await load();
+    setMessage(result);
+    setBusy(false);
   };
 
+  const finish = async (c: Campaign, status: 'completed' | 'cancelled') => {
+    const question = status === 'completed' ? 'Да се приключи ли кампанията' : 'Да се откаже ли кампанията';
+    if (!window.confirm(`${question} „${c.title}“?`)) return;
+    setBusy(true);
+    setMessage('');
+    const { data, error } = await supabase.from('campaigns').update(
+      // Предсрочно приключване освобождава билборда за следващи дати
+      status === 'completed' && c.end_date > localDate() ? { status, end_date: localDate() } : { status }
+    ).eq('id', c.id).select('id');
+    if (error || !data?.length) setMessage('Статусът не беше сменен.');
+    await load();
+    setBusy(false);
+  };
+
+  const open = (c: Campaign) => c.status === 'planned' || c.status === 'active';
+  const shown = campaigns.filter(c => showDone || open(c));
+  const label = (c: Campaign) => {
+    if (c.status === 'completed') return '✅ Приключена';
+    if (c.status === 'cancelled') return '✖ Отказана';
+    if (c.end_date < localDate()) return '⚠️ Изтекъл срок';
+    return c.start_date > localDate() ? '🗓️ Планирана' : '🟢 Активна';
+  };
+  // Подсказки от вече въведените стойности
+  const suggestions = (key: 'client_name' | 'print_house' | 'vinyl_spec') =>
+    [...new Set(campaigns.map(c => c[key]).filter((v): v is string => !!v))].map(v => <option key={v} value={v} />);
+
   return (
-    <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto', fontFamily: 'sans-serif' }}>
-      <div style={{ backgroundColor: 'white', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '20px', marginBottom: '20px' }}>
-        <h2 style={{ margin: 0, color: '#881337' }}>🎨 Управление на Кампании & Печат</h2>
-        <div style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
-          {loading ? '⏳ Зареждане на кампании...' : '⚡ Синхронизирано в реално време с Supabase'}
-        </div>
-      </div>
+    <div>
+      <h2 style={{ color: '#881337', fontSize: 18, marginTop: 0 }}>🖨️ Кампании и печат</h2>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '20px' }}>
-        
-        <div style={{ backgroundColor: 'white', borderRadius: '12px', border: '1px solid #cbd5e1', padding: '20px' }}>
-          <h3 style={{ marginTop: 0, color: '#0f172a', fontSize: '16px' }}>🚀 Стартирай Нова Кампания</h3>
-          <form onSubmit={handleCreateCampaign} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div>
-              <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Клиент / Фирма *</label>
-              <input required value={clientName} onChange={e => setClientName(e.target.value)} placeholder="напр. 'Фарма Груп ООД'" style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', boxSizing: 'border-box' }} />
-            </div>
+      <form onSubmit={create} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <b>➕ Нова кампания</b>
+        <input required style={field} placeholder="Клиент / фирма" list="camp-clients" value={form.client_name} onChange={set('client_name')} />
+        <datalist id="camp-clients">{suggestions('client_name')}</datalist>
+        <input required style={field} placeholder="Заглавие на визията" value={form.title} onChange={set('title')} />
+        <select required aria-label="Билборд" style={field} value={form.billboard_code} onChange={e => chooseBillboard(e.target.value)}>
+          <option value="">— Изберете билборд —</option>
+          {billboards.map(b => <option key={b.id} value={b.code}>{b.code} ({b.size}) · {b.address}</option>)}
+        </select>
+        <label>Начало <input required type="date" style={field} value={form.start_date} onChange={set('start_date')} /></label>
+        <label>Край <input required type="date" style={field} min={form.start_date} value={form.end_date} onChange={set('end_date')} /></label>
+        <input style={field} placeholder="Печатница" list="camp-print" value={form.print_house} onChange={set('print_house')} />
+        <datalist id="camp-print">{suggestions('print_house')}</datalist>
+        <input style={field} placeholder="Спецификация на винила (напр. 510g Frontlit)" list="camp-vinyl" value={form.vinyl_spec} onChange={set('vinyl_spec')} />
+        <datalist id="camp-vinyl">{suggestions('vinyl_spec')}</datalist>
+        <label>Изписване от склада
+          <select style={field} value={materialId} onChange={e => setMaterialId(e.target.value)}>
+            <option value="">Без изписване</option>
+            {materials.map(m => <option key={m.id} value={m.id}>{m.name} ({m.quantity} {m.unit})</option>)}
+          </select>
+        </label>
+        {materialId && (
+          <label>Количество <input type="number" min="1" style={field} value={quantity} onChange={e => setQuantity(Math.max(1, Math.round(Number(e.target.value))))} /></label>
+        )}
+        <button type="submit" disabled={busy} style={button}>{busy ? 'Записване…' : 'Запиши кампанията'}</button>
+      </form>
 
-            <div>
-              <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Заглавие на Рекламната Визия *</label>
-              <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="напр. 'Лятна Промоция 2026'" style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', boxSizing: 'border-box' }} />
-            </div>
+      {message && <p role="status">{message}</p>}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-              <div>
-                <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Билборд / Локация</label>
-                <select value={billboardCode} onChange={e => setBillboardCode(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}>
-                  {billboards.map(b => (
-                    <option key={b.id} value={b.code}>{b.code} ({b.size})</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Печатница</label>
-                <input value={printHouse} onChange={e => setPrintHouse(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', boxSizing: 'border-box' }} />
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-              <div>
-                <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Начало</label>
-                <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', boxSizing: 'border-box' }} />
-              </div>
-              <div>
-                <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Край</label>
-                <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', boxSizing: 'border-box' }} />
-              </div>
-            </div>
-
-            <div>
-              <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Спецификация на винила</label>
-              <input value={vinylSpec} onChange={e => setVinylSpec(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', boxSizing: 'border-box' }} />
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px', backgroundColor: '#f8fafc', padding: '10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-              <input type="checkbox" id="deduct" checked={deductMaterial} onChange={e => setDeductMaterial(e.target.checked)} />
-              <label htmlFor="deduct" style={{ fontSize: '12px', fontWeight: 'bold', color: '#881337', cursor: 'pointer' }}>
-                📦 Автоматично изпиши 1 бр. съответстващ винил от склада (Supabase)
-              </label>
-            </div>
-
-            <button type="submit" style={{ backgroundColor: '#881337', color: 'white', border: 'none', padding: '12px', borderRadius: '8px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer', marginTop: '6px' }}>
-              🚀 Активирай Кампания & Изпиши Консумативи
-            </button>
-          </form>
-        </div>
-
-        <div style={{ backgroundColor: 'white', borderRadius: '12px', border: '1px solid #cbd5e1', padding: '20px' }}>
-          <h3 style={{ marginTop: 0, color: '#0f172a', fontSize: '16px' }}>📋 Активни & Планирани Кампании ({campaigns.length})</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {campaigns.map(c => (
-              <div key={c.id} style={{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px', backgroundColor: '#f8fafc' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ fontWeight: 'bold', color: '#881337', fontSize: '14px' }}>{c.title}</div>
-                  <span style={{ backgroundColor: c.status === 'active' ? '#dcfce7' : '#f1f5f9', color: c.status === 'active' ? '#15803d' : '#475569', padding: '2px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: 'bold' }}>
-                    {c.status.toUpperCase()}
-                  </span>
-                </div>
-                <div style={{ fontSize: '12px', color: '#334155', marginTop: '4px' }}>
-                  Клиент: <b>{c.clientName}</b> | Локация: <b>{c.billboardCode}</b>
-                </div>
-                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-                  Период: {c.startDate} — {c.endDate} | Печатница: {c.printHouse}
-                </div>
-              </div>
-            ))}
+      <b style={{ color: '#881337' }}>📋 Кампании ({shown.length})</b>
+      <label style={{ display: 'block', fontSize: 13, margin: '6px 0 10px' }}>
+        <input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} /> Покажи и приключените и отказаните
+      </label>
+      {!shown.length && <p style={{ color: '#64748b' }}>Няма кампании.</p>}
+      {shown.map(c => (
+        <div key={c.id} style={card}>
+          <b>{c.title}</b> · {label(c)}
+          <div style={{ fontSize: 13, marginTop: 4 }}>{c.client_name} · {c.billboard_code}</div>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
+            {bg(c.start_date)} – {bg(c.end_date)}{c.print_house && ` · ${c.print_house}`}{c.vinyl_spec && ` · ${c.vinyl_spec}`}
           </div>
+          {open(c) && (
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              {c.start_date <= localDate() && (
+                <button type="button" disabled={busy} style={{ ...button, background: '#166534' }} onClick={() => void finish(c, 'completed')}>Приключи</button>
+              )}
+              <button type="button" disabled={busy} style={{ ...button, background: 'white', color: '#b91c1c', border: '1px solid #b91c1c' }} onClick={() => void finish(c, 'cancelled')}>Откажи</button>
+            </div>
+          )}
         </div>
-
-      </div>
+      ))}
     </div>
   );
 }
