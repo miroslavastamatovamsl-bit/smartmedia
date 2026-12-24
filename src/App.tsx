@@ -53,8 +53,8 @@ const MENU = [
 const ROLE_MENU: Record<AppRole, string[]> = {
   client: ['map'],
   admin: MENU.map(([id]) => id),
-  office_manager: ['map', 'office', 'finance', 'campaigns', 'contracts', 'leases', 'inventory', 'quotes', 'activity'],
-  designer: ['map', 'designer', 'campaigns'],
+  office_manager: ['map', 'office', 'designer', 'finance', 'campaigns', 'contracts', 'leases', 'inventory', 'quotes', 'activity'],
+  designer: ['map', 'designer'],
   technician: ['map', 'technician', 'inventory', 'activity']
 };
 
@@ -204,7 +204,7 @@ function Shell({ user }: { user: AppUser }) {
               onUpdateStatus={(id, status) => setWorkOrders(list => list.map(o => (o.id === id ? { ...o, status } : o)))} />
           </>
         )}
-        {tab === 'designer' && <DesignerView billboards={billboards} />}
+        {tab === 'designer' && <DesignerView billboards={billboards} loggedIn={user.role !== null} canManage={user.role === 'admin' || user.role === 'office_manager'} />}
         {tab === 'technician' && (
           <>
             {map('technician', routeStops, b => setPicked({ id: b.id, at: Date.now() }))}
