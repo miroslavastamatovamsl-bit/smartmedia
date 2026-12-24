@@ -214,7 +214,7 @@ function Shell({ user }: { user: AppUser }) {
           </>
         )}
         {tab === 'office' && <OfficeManagerView billboards={billboards} loggedIn={user.role !== null} />}
-        {tab === 'finance' && <FinanceView />}
+        {tab === 'finance' && <FinanceView billboards={billboards} loggedIn={user.role !== null} />}
         {tab === 'campaigns' && <CampaignsView billboards={billboards} />}
         {tab === 'contracts' && <ClientContractsView billboards={billboards} loggedIn={user.role !== null} />}
         {tab === 'leases' && <LandLeaseManagerView billboards={billboards} loggedIn={user.role !== null} />}

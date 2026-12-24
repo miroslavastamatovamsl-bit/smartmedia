@@ -1,393 +1,438 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import type { Billboard } from '../types/billboard';
 import { supabase } from '../lib/supabase';
+import { COMPANY } from '../lib/company';
 
-export interface ClientCompany {
+interface Client {
   id: string;
-  companyName: string;
-  eik: string;
-  vatNumber: string;
-  mol: string;
-  address: string;
-  phone: string;
-  email: string;
+  company_name: string;
+  eik: string | null;
+  vat_number: string | null;
+  mol: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
 }
 
-export interface InvoiceItem {
+interface Item {
   id: string;
   description: string;
   quantity: number;
   unitPrice: number;
 }
 
-export interface ProformaInvoice {
+interface Invoice {
   id: string;
   number: string;
   date: string;
-  dueDate: string;
-  client: ClientCompany;
-  items: InvoiceItem[];
-  status: 'sent' | 'paid' | 'cancelled';
+  due_date: string;
+  client_id: string | null;
+  items: Item[];
+  status: string;
 }
 
-export interface PPPRecord {
+interface Protocol {
   id: string;
-  pppNumber: string;
+  ppp_number: string;
   date: string;
-  clientName: string;
-  clientEik: string;
-  billboardCode: string;
-  billboardAddress: string;
-  campaignTitle: string;
-  condition: string;
-  technicianName: string;
+  client_name: string | null;
+  client_eik: string | null;
+  billboard_code: string | null;
+  billboard_address: string | null;
+  campaign_title: string | null;
+  condition: string | null;
+  technician_name: string | null;
 }
 
-interface FinanceViewProps {
-  clients?: ClientCompany[];
-  onAddClient?: (client: ClientCompany) => void;
+interface Contract {
+  id: string;
+  contract_number: string;
+  client_name: string;
+  client_eik: string | null;
+  monthly_amount: number;
+  billboard_codes: string[];
 }
 
-const DEFAULT_CLIENTS: ClientCompany[] = [
-  {
-    id: 'c-1',
-    companyName: 'Телеком България АД',
-    eik: '121345678',
-    vatNumber: 'BG121345678',
-    mol: 'Иван Георгиев',
-    address: 'гр. София, бул. Цариградско шосе 115',
-    phone: '0888 111 222',
-    email: 'billing@telecom.bg'
-  },
-  {
-    id: 'c-2',
-    companyName: 'Фарма Груп ООД',
-    eik: '204567890',
-    vatNumber: 'BG204567890',
-    mol: 'Мария Петрова',
-    address: 'гр. Бургас, ул. Александровска 45',
-    phone: '0888 333 444',
-    email: 'invoices@pharmagroup.bg'
+const STATUS: Record<string, string> = { sent: '📤 Очаква плащане', paid: '✅ Платена', cancelled: '❌ Анулирана' };
+
+const emptyClient = { company_name: '', eik: '', vat_number: '', mol: '', address: '', phone: '', email: '' };
+const CLIENT_LABELS: Record<keyof typeof emptyClient, string> = {
+  company_name: 'Име на фирмата / клиента', eik: 'ЕИК', vat_number: 'ДДС №', mol: 'МОЛ', address: 'Адрес', phone: 'Телефон', email: 'Имейл'
+};
+
+const field = { padding: 10, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 16, width: '100%', boxSizing: 'border-box' } as const;
+const card = { border: '1px solid #cbd5e1', borderRadius: 12, padding: 12, marginBottom: 12, background: 'white' } as const;
+const column = { ...card, display: 'flex', flexDirection: 'column', gap: 8 } as const;
+const button = { padding: '10px 12px', borderRadius: 8, border: 'none', background: '#881337', color: 'white', fontWeight: 'bold', cursor: 'pointer' } as const;
+const danger = { ...button, background: 'white', color: '#b91c1c', border: '1px solid #b91c1c' } as const;
+const cell = { border: '1px solid #cbd5e1', padding: 6, textAlign: 'right' } as const;
+
+const isoDate = (addDays = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + addDays);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const bgDate = (iso: string) => iso.split('-').reverse().join('.');
+const net = (items: Item[]) => items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0);
+const gross = (items: Item[]) => net(items) * 1.2;
+const euro = (n: number) => `${n.toFixed(2)} €`;
+
+const PRINT_CSS = `
+  @media print {
+    body * { visibility: hidden; }
+    #printable-finance, #printable-finance * { visibility: visible; }
+    #printable-finance { position: absolute; left: 0; top: 0; width: 100%; box-sizing: border-box; border: none !important; }
   }
-];
+`;
 
-export function FinanceView({ clients: propClients = [], onAddClient }: FinanceViewProps) {
-  const [activeTab, setActiveTab] = useState<'proforma' | 'ppp' | 'payments' | 'clients'>('proforma');
-  const [clientList, setClientList] = useState<ClientCompany[]>(propClients.length > 0 ? propClients : DEFAULT_CLIENTS);
-  const [selectedClientId, setSelectedClientId] = useState<string>('');
-  const [invoiceDate, setInvoiceDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [invoiceDueDate, setInvoiceDueDate] = useState<string>('2026-12-30');
-  const [loading, setLoading] = useState<boolean>(true);
+type Doc = { kind: 'invoice'; value: Invoice } | { kind: 'protocol'; value: Protocol };
 
-  const [items, setItems] = useState<InvoiceItem[]>([
-    { id: 'item-1', description: 'Месечен наем на рекламно съоръжение BS-002 (Мегаборд)', quantity: 1, unitPrice: 1400 },
-    { id: 'item-2', description: 'Широкоформатен печат на винил (8x3m)', quantity: 1, unitPrice: 350 }
-  ]);
+function PrintDocument({ doc, client, onBack }: { doc: Doc; client?: Client; onBack: () => void }) {
+  return (
+    <div style={{ maxWidth: 800, margin: '0 auto' }}>
+      <style>{PRINT_CSS}</style>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <button type="button" style={button} onClick={onBack}>← Към списъка</button>
+        <button type="button" style={{ ...button, background: '#0284c7' }} onClick={() => window.print()}>🖨️ Печат / PDF</button>
+      </div>
+      <div id="printable-finance" style={{ ...card, padding: 20, fontSize: 13, lineHeight: 1.6 }}>
+        <div style={{ borderBottom: '3px solid #881337', paddingBottom: 8, marginBottom: 12 }}>
+          <b style={{ fontSize: 20, color: '#881337' }}>{COMPANY.name}</b>
+          <div><b>{COMPANY.legalName}</b> · ЕИК {COMPANY.eik} · ДДС № {COMPANY.vatNumber}</div>
+          <div>{COMPANY.address} · МОЛ: {COMPANY.mol}</div>
+          <div>{COMPANY.phone} · {COMPANY.email}</div>
+        </div>
 
-  const [newItemDesc, setNewItemDesc] = useState('');
-  const [newItemQty, setNewItemQty] = useState(1);
-  const [newItemPrice, setNewItemPrice] = useState(0);
+        {doc.kind === 'invoice' ? (
+          <>
+            <h3 style={{ textAlign: 'center', marginBottom: 4 }}>ПРОФОРМА ФАКТУРА № {doc.value.number}</h3>
+            <p style={{ textAlign: 'center', marginTop: 0 }}>Дата: {bgDate(doc.value.date)} · Падеж: {bgDate(doc.value.due_date)}</p>
+            <p><b>Получател:</b> {client?.company_name ?? '—'}
+              {client?.eik && <> · ЕИК {client.eik}</>}{client?.vat_number && <> · ДДС № {client.vat_number}</>}
+              {client?.address && <><br />{client.address}</>}{client?.mol && <><br />МОЛ: {client.mol}</>}
+            </p>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr><th style={{ ...cell, textAlign: 'left' }}>Описание</th><th style={cell}>К-во</th><th style={cell}>Ед. цена</th><th style={cell}>Сума</th></tr>
+              </thead>
+              <tbody>
+                {doc.value.items.map(i => (
+                  <tr key={i.id}>
+                    <td style={{ ...cell, textAlign: 'left' }}>{i.description}</td>
+                    <td style={cell}>{i.quantity}</td>
+                    <td style={cell}>{euro(i.unitPrice)}</td>
+                    <td style={cell}>{euro(i.quantity * i.unitPrice)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ textAlign: 'right', marginTop: 8 }}>
+              <div>Данъчна основа: {euro(net(doc.value.items))}</div>
+              <div>ДДС 20%: {euro(gross(doc.value.items) - net(doc.value.items))}</div>
+              <div style={{ fontSize: 16, fontWeight: 'bold', color: '#881337' }}>Общо за плащане: {euro(gross(doc.value.items))}</div>
+            </div>
+            {COMPANY.iban && <p>Банка: {COMPANY.bank} · IBAN: {COMPANY.iban}</p>}
+            <p style={{ color: '#64748b' }}>Проформа фактурата не е данъчен документ.</p>
+          </>
+        ) : (
+          <>
+            <h3 style={{ textAlign: 'center' }}>ПРИЕМО-ПРЕДАВАТЕЛЕН ПРОТОКОЛ № {doc.value.ppp_number}</h3>
+            <p>Днес, {bgDate(doc.value.date)} г., <b>{COMPANY.legalName}</b> предаде, а <b>{doc.value.client_name}</b>
+              {doc.value.client_eik && <> (ЕИК {doc.value.client_eik})</>} прие извършената услуга:</p>
+            <p>
+              <b>Обект:</b> {doc.value.billboard_code} — {doc.value.billboard_address}<br />
+              <b>Кампания / визия:</b> {doc.value.campaign_title || '—'}<br />
+              <b>Състояние:</b> {doc.value.condition || '—'}<br />
+              <b>Изпълнител:</b> {doc.value.technician_name || '—'}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 40 }}>
+              <div><b>ПРЕДАЛ:</b><br /><br />..............................</div>
+              <div><b>ПРИЕЛ:</b><br /><br />..............................</div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 
-  const [invoices, setInvoices] = useState<ProformaInvoice[]>([]);
-  const [pppRecords, setPppRecords] = useState<PPPRecord[]>([]);
+export function FinanceView({ billboards, loggedIn }: { billboards: Billboard[]; loggedIn: boolean }) {
+  const [tab, setTab] = useState<'new' | 'invoices' | 'ppp' | 'clients'>('invoices');
+  const [clients, setClients] = useState<Client[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [protocols, setProtocols] = useState<Protocol[]>([]);
+  const [contracts, setContracts] = useState<Contract[]>([]);
+  const [doc, setDoc] = useState<Doc | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  // 1. Зареждане на данните в реално време от Supabase
-  useEffect(() => {
-    async function fetchData() {
-      setLoading(true);
-      try {
-        const { data: dbClients } = await supabase
-          .from('clients')
-          .select('*')
-          .order('created_at', { ascending: false });
+  const [clientForm, setClientForm] = useState<typeof emptyClient | null>(null);
+  const [editClientId, setEditClientId] = useState<string | null>(null);
 
-        if (dbClients && dbClients.length > 0) {
-          const mapped: ClientCompany[] = dbClients.map(c => ({
-            id: c.id,
-            companyName: c.company_name,
-            eik: c.eik || '',
-            vatNumber: c.vat_number || '',
-            mol: c.mol || '',
-            address: c.address || '',
-            phone: c.phone || '',
-            email: c.email || ''
-          }));
-          setClientList(mapped);
-          setSelectedClientId(mapped[0].id);
-        }
+  const [clientId, setClientId] = useState('');
+  const [date, setDate] = useState(() => isoDate());
+  const [dueDate, setDueDate] = useState(() => isoDate(7));
+  const [items, setItems] = useState<Item[]>([]);
+  const [line, setLine] = useState({ description: '', quantity: '1', unitPrice: '' });
 
-        const { data: dbPpps } = await supabase
-          .from('ppp_records')
-          .select('*')
-          .order('created_at', { ascending: false });
+  const [ppp, setPpp] = useState({ clientId: '', billboardId: '', campaign: '', condition: 'Изправно', technician: '' });
 
-        if (dbPpps) {
-          setPppRecords(dbPpps.map(p => ({
-            id: p.id,
-            pppNumber: p.ppp_number,
-            date: p.date,
-            clientName: p.client_name || '',
-            clientEik: p.client_eik || '',
-            billboardCode: p.billboard_code || '',
-            billboardAddress: p.billboard_address || '',
-            campaignTitle: p.campaign_title || '',
-            condition: p.condition || '',
-            technicianName: p.technician_name || ''
-          })));
-        }
-
-        const { data: dbInvoices } = await supabase
-          .from('proforma_invoices')
-          .select('*')
-          .order('created_at', { ascending: false });
-
-        if (dbInvoices) {
-          setInvoices(dbInvoices.map(inv => ({
-            id: inv.id,
-            number: inv.number,
-            date: inv.date,
-            dueDate: inv.due_date,
-            client: clientList.find(c => c.id === inv.client_id) || DEFAULT_CLIENTS[0],
-            items: inv.items || [],
-            status: inv.status || 'sent'
-          })));
-        }
-      } catch (err) {
-        console.error('Грешка при зареждане от Supabase:', err);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchData();
+  const load = useCallback(async () => {
+    const [a, b, c, d] = await Promise.all([
+      supabase.from('clients').select('*').order('company_name'),
+      supabase.from('proforma_invoices').select('*').order('created_at', { ascending: false }),
+      supabase.from('ppp_records').select('*').order('created_at', { ascending: false }),
+      supabase.from('contracts').select('*').neq('status', 'cancelled').order('created_at', { ascending: false })
+    ]);
+    if (a.error || b.error || c.error || d.error) setError('Част от данните не могат да се заредят.');
+    setClients((a.data ?? []) as Client[]);
+    setInvoices((b.data ?? []) as Invoice[]);
+    setProtocols((c.data ?? []) as Protocol[]);
+    setContracts((d.data ?? []) as Contract[]);
   }, []);
 
-  const currentClient = clientList.find(c => c.id === selectedClientId) || clientList[0];
+  useEffect(() => {
+    if (loggedIn) void load();
+  }, [loggedIn, load]);
 
-  const [isNewClientModalOpen, setIsNewClientModalOpen] = useState(false);
-  const [newCompanyName, setNewCompanyName] = useState('');
-  const [newEik, setNewEik] = useState('');
-  const [newVat, setNewVat] = useState('');
-  const [newMol, setNewMol] = useState('');
-  const [newAddress, setNewAddress] = useState('');
-  const [newPhone, setNewPhone] = useState('');
-  const [newEmail, setNewEmail] = useState('');
+  if (!loggedIn) return <div style={card}>Финансовите данни се виждат само след вход.</div>;
 
-  const handleCreateClient = async (e: React.FormEvent) => {
+  const clientOf = (id: string | null) => clients.find(c => c.id === id);
+  if (doc) {
+    return <PrintDocument doc={doc} client={doc.kind === 'invoice' ? clientOf(doc.value.client_id) : undefined} onBack={() => setDoc(null)} />;
+  }
+
+  const change = async (query: PromiseLike<{ error: unknown; data: unknown[] | null }>) => {
+    setBusy(true);
+    const { error: problem, data } = await query;
+    const ok = !problem && !!data?.length;
+    setError(ok ? '' : 'Промяната не беше записана.');
+    await load();
+    setBusy(false);
+    return ok;
+  };
+
+  const saveClient = async (e: FormEvent) => {
     e.preventDefault();
-    if (!newCompanyName) return;
-    const newId = `client-${Date.now()}`;
-    const c: ClientCompany = {
-      id: newId,
-      companyName: newCompanyName.trim(),
-      eik: newEik.trim() || '200123456',
-      vatNumber: newVat.trim() || `BG${newEik.trim() || '200123456'}`,
-      mol: newMol.trim() || 'Управител',
-      address: newAddress.trim() || 'гр. Бургас',
-      phone: newPhone.trim() || '0888 000 000',
-      email: newEmail.trim() || 'office@client.bg'
-    };
-    
-    const { error } = await supabase.from('clients').insert([{
-      id: c.id,
-      company_name: c.companyName,
-      eik: c.eik,
-      vat_number: c.vatNumber,
-      mol: c.mol,
-      address: c.address,
-      phone: c.phone,
-      email: c.email
-    }]);
+    if (!clientForm) return;
+    const table = supabase.from('clients');
+    const id = editClientId ?? crypto.randomUUID();
+    const ok = await change((editClientId ? table.update(clientForm).eq('id', id) : table.insert([{ id, ...clientForm }])).select('id'));
+    if (ok) {
+      setClientForm(null);
+      setClientId(id);
+    }
+  };
 
-    if (error) {
-      console.error('Грешка при запис на клиент:', error);
-      alert('Грешка при запис в Supabase: ' + error.message);
+  const removeClient = (c: Client) => {
+    if (invoices.some(i => i.client_id === c.id)) {
+      setError(`${c.company_name} има проформи и не може да бъде изтрит.`);
       return;
     }
-
-    setClientList([c, ...clientList]);
-    if (onAddClient) onAddClient(c);
-    setSelectedClientId(c.id);
-    setIsNewClientModalOpen(false);
-    setNewCompanyName('');
-    setNewEik('');
-    setNewVat('');
-    setNewMol('');
-    setNewAddress('');
-    setNewPhone('');
-    setNewEmail('');
+    if (window.confirm(`Да се изтрие ли клиентът ${c.company_name}?`)) void change(supabase.from('clients').delete().eq('id', c.id).select('id'));
   };
 
-  const handleAddItem = (e: React.FormEvent) => {
+  const addItem = (description: string, quantity: number, unitPrice: number) =>
+    setItems(list => [...list, { id: crypto.randomUUID(), description, quantity, unitPrice }]);
+
+  const addLine = (e: FormEvent) => {
     e.preventDefault();
-    if (!newItemDesc || newItemPrice <= 0) return;
-    const it: InvoiceItem = {
-      id: `item-${Date.now()}`,
-      description: newItemDesc.trim(),
-      quantity: newItemQty,
-      unitPrice: newItemPrice
-    };
-    setItems([...items, it]);
-    setNewItemDesc('');
-    setNewItemQty(1);
-    setNewItemPrice(0);
+    const quantity = Number(line.quantity);
+    const price = Number(line.unitPrice);
+    if (!line.description.trim() || !(quantity > 0) || !(price > 0)) return;
+    addItem(line.description.trim(), quantity, price);
+    setLine({ description: '', quantity: '1', unitPrice: '' });
   };
 
-  const handleSaveInvoice = async () => {
-    if (!currentClient || items.length === 0) return;
-    const newId = `prof-${Date.now()}`;
-    const num = `2026-${Math.floor(Math.random() * 899999 + 100000)}`;
-    const newProf: ProformaInvoice = {
-      id: newId,
-      number: num,
-      date: invoiceDate,
-      dueDate: invoiceDueDate,
-      client: currentClient,
-      items: [...items],
-      status: 'sent'
-    };
+  const fromContract = (id: string) => {
+    const k = contracts.find(x => x.id === id);
+    if (!k) return;
+    addItem(`Наем на рекламни съоръжения ${k.billboard_codes.join(', ')} по Договор № ${k.contract_number} (1 месец)`, 1, Number(k.monthly_amount));
+    const match = clients.find(c => (k.client_eik && c.eik === k.client_eik) || c.company_name === k.client_name);
+    if (match) setClientId(match.id);
+    else setError(`Клиентът „${k.client_name}“ от договора не е в базата клиенти. Добавете го в „Клиенти“.`);
+  };
 
-    const { error } = await supabase.from('proforma_invoices').insert([{
-      id: newProf.id,
-      number: newProf.number,
-      date: newProf.date,
-      due_date: newProf.dueDate,
-      client_id: currentClient.id,
-      items: newProf.items,
-      status: newProf.status
-    }]);
-
-    if (error) {
-      console.error('Грешка при запис на фактура:', error);
-      alert('Грешка при запис в Supabase: ' + error.message);
+  const saveInvoice = async () => {
+    if (!clientOf(clientId) || !items.length) {
+      setError('Изберете клиент и добавете поне един ред.');
       return;
     }
-
-    setInvoices([newProf, ...invoices]);
-    alert(`✅ Проформа фактура №${newProf.number} за "${currentClient.companyName}" е запазена в Supabase!`);
+    // Поредни 10-цифрени номера
+    const max = Math.max(0, ...invoices.filter(i => /^\d{10}$/.test(i.number)).map(i => Number(i.number)));
+    const ok = await change(supabase.from('proforma_invoices').insert([{
+      id: crypto.randomUUID(), number: String(max + 1).padStart(10, '0'), date, due_date: dueDate,
+      client_id: clientId, items, status: 'sent'
+    }]).select('id'));
+    if (ok) {
+      setItems([]);
+      setTab('invoices');
+    }
   };
 
-  const subtotal = items.reduce((sum, i) => sum + (i.quantity * i.unitPrice), 0);
-  const vat = subtotal * 0.20;
-  const total = subtotal + vat;
+  const saveProtocol = async (e: FormEvent) => {
+    e.preventDefault();
+    const client = clientOf(ppp.clientId);
+    const billboard = billboards.find(b => b.id === ppp.billboardId);
+    if (!client || !billboard) return;
+    const prefix = `ППП-${new Date().getFullYear()}-`;
+    const max = Math.max(0, ...protocols.filter(p => p.ppp_number.startsWith(prefix)).map(p => Number(p.ppp_number.slice(prefix.length)) || 0));
+    const ok = await change(supabase.from('ppp_records').insert([{
+      id: crypto.randomUUID(), ppp_number: prefix + String(max + 1).padStart(3, '0'), date: isoDate(),
+      client_id: client.id, client_name: client.company_name, client_eik: client.eik,
+      billboard_code: billboard.code, billboard_address: billboard.address,
+      campaign_title: ppp.campaign, condition: ppp.condition, technician_name: ppp.technician
+    }]).select('id'));
+    if (ok) setPpp({ ...ppp, billboardId: '', campaign: '' });
+  };
+
+  const today = isoDate();
+  const unpaid = invoices.filter(i => i.status === 'sent');
+  const overdue = unpaid.filter(i => i.due_date < today);
+  const total = (list: Invoice[]) => list.reduce((sum, i) => sum + gross(i.items), 0);
+
+  const clientSelect = (value: string, onChange: (id: string) => void) => (
+    <select required style={field} aria-label="Клиент" value={value} onChange={e => onChange(e.target.value)}>
+      <option value="">-- Изберете клиент --</option>
+      {clients.map(c => <option key={c.id} value={c.id}>{c.company_name}</option>)}
+    </select>
+  );
 
   return (
-    <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto', fontFamily: 'sans-serif' }}>
-      
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px', marginBottom: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-          <div>
-            <h2 style={{ margin: 0, color: '#881337', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              💳 Финанси & База Данни (Supabase Live)
-            </h2>
-            <div style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
-              {loading ? '⏳ Зареждане на данни от Supabase...' : '⚡ Синхронизирано в реално време с облачната база данни.'}
-            </div>
-          </div>
-          <button
-            onClick={() => setIsNewClientModalOpen(true)}
-            style={{ backgroundColor: '#16a34a', color: 'white', border: 'none', padding: '10px 16px', borderRadius: '8px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}
-          >
-            ➕ Регистрирай Нов Клиент
-          </button>
-        </div>
+    <div style={{ maxWidth: 900, margin: '0 auto' }}>
+      <h2 style={{ color: '#881337' }}>💳 Финанси и клиенти</h2>
 
-        <div style={{ display: 'flex', gap: '8px', marginTop: '16px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px', overflowX: 'auto' }}>
-          <button onClick={() => setActiveTab('proforma')} style={{ padding: '8px 14px', borderRadius: '6px', border: 'none', backgroundColor: activeTab === 'proforma' ? '#881337' : '#f1f5f9', color: activeTab === 'proforma' ? 'white' : '#334155', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>📄 Проформа Фактура</button>
-          <button onClick={() => setActiveTab('ppp')} style={{ padding: '8px 14px', borderRadius: '6px', border: 'none', backgroundColor: activeTab === 'ppp' ? '#881337' : '#f1f5f9', color: activeTab === 'ppp' ? 'white' : '#334155', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>📋 ППП Протоколи ({pppRecords.length})</button>
-          <button onClick={() => setActiveTab('payments')} style={{ padding: '8px 14px', borderRadius: '6px', border: 'none', backgroundColor: activeTab === 'payments' ? '#881337' : '#f1f5f9', color: activeTab === 'payments' ? 'white' : '#334155', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>📜 Фактури ({invoices.length})</button>
-          <button onClick={() => setActiveTab('clients')} style={{ padding: '8px 14px', borderRadius: '6px', border: 'none', backgroundColor: activeTab === 'clients' ? '#881337' : '#f1f5f9', color: activeTab === 'clients' ? 'white' : '#334155', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>🏢 База Клиенти ({clientList.length})</button>
-        </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        {([['invoices', `📜 Проформи (${invoices.length})`], ['new', '➕ Нова проформа'], ['ppp', `📋 ППП (${protocols.length})`], ['clients', `🏢 Клиенти (${clients.length})`]] as const).map(([key, label]) => (
+          <button key={key} type="button" style={{ ...button, background: tab === key ? '#881337' : '#64748b' }} onClick={() => { setTab(key); setError(''); }}>{label}</button>
+        ))}
       </div>
 
-      {activeTab === 'proforma' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '20px' }}>
-          <div style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px' }}>
-            <h3 style={{ marginTop: 0, color: '#0f172a', fontSize: '15px' }}>1. Избор на Клиент & Дати</h3>
-            <select value={selectedClientId || currentClient?.id || ''} onChange={(e) => setSelectedClientId(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: 'bold' }}>
-              {clientList.map(c => <option key={c.id} value={c.id}>{c.companyName} (ЕИК: {c.eik})</option>)}
-            </select>
+      {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '12px' }}>
-              <div>
-                <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Дата на издаване</label>
-                <input type="date" value={invoiceDate} onChange={e => setInvoiceDate(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', marginTop: '4px', boxSizing: 'border-box' }} />
-              </div>
-              <div>
-                <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569' }}>Падеж</label>
-                <input type="date" value={invoiceDueDate} onChange={e => setInvoiceDueDate(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', marginTop: '4px', boxSizing: 'border-box' }} />
-              </div>
-            </div>
-
-            {currentClient && (
-              <div style={{ backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '12px', marginTop: '14px', fontSize: '12px' }}>
-                <div style={{ fontWeight: 'bold', color: '#881337', fontSize: '13px' }}>⚡ Автопопълнени Реквизити (Supabase):</div>
-                <div><b>Фирма:</b> {currentClient.companyName}</div>
-                <div><b>ЕИК:</b> {currentClient.eik} | <b>ДДС:</b> {currentClient.vatNumber}</div>
-                <div><b>МОЛ:</b> {currentClient.mol}</div>
-                <div><b>Адрес:</b> {currentClient.address}</div>
-              </div>
-            )}
-
-            <h3 style={{ marginTop: '16px', color: '#0f172a', fontSize: '15px' }}>Добави Артикул / Услуга</h3>
-            <form onSubmit={handleAddItem} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <input required placeholder="Описание (напр. Наем BS-001)" value={newItemDesc} onChange={e => setNewItemDesc(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                <input type="number" min="1" placeholder="Количество" value={newItemQty} onChange={e => setNewItemQty(Number(e.target.value))} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
-                <input type="number" min="0" placeholder="Ед. цена (лв)" value={newItemPrice || ''} onChange={e => setNewItemPrice(Number(e.target.value))} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
-              </div>
-              <button type="submit" style={{ backgroundColor: '#0f172a', color: 'white', border: 'none', padding: '8px', borderRadius: '6px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>➕ Добави</button>
-            </form>
+      {tab === 'invoices' && (
+        <>
+          <div style={card}>
+            <div>Очаквани плащания: <b>{euro(total(unpaid))}</b> ({unpaid.length})</div>
+            <div style={{ color: '#dc2626' }}>От тях просрочени: <b>{euro(total(overdue))}</b> ({overdue.length})</div>
           </div>
-
-          <div style={{ backgroundColor: 'white', border: '2px solid #881337', borderRadius: '12px', padding: '24px' }}>
-            <h2 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>ПРОФОРМА ФАКТУРА</h2>
-            <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '16px' }}>Запазване директно в Supabase</div>
-            
-            <div style={{ marginBottom: '12px', fontSize: '12px' }}>
-              {items.map((it, idx) => (
-                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid #f1f5f9' }}>
-                  <span>{it.description} ({it.quantity} бр.)</span>
-                  <b>{(it.quantity * it.unitPrice).toFixed(2)} лв.</b>
-                </div>
-              ))}
+          {!invoices.length && <p style={{ color: '#64748b' }}>Няма проформи.</p>}
+          {invoices.map(i => (
+            <div key={i.id} style={card}>
+              <b>№ {i.number} · {clientOf(i.client_id)?.company_name ?? '—'}</b>
+              <div style={{ fontSize: 13 }}>{euro(gross(i.items))} с ДДС · издадена {bgDate(i.date)} · падеж {bgDate(i.due_date)}</div>
+              {i.status === 'sent' && i.due_date < today && <div style={{ color: '#dc2626', fontWeight: 'bold' }}>🔴 Просрочена</div>}
+              <select aria-label="Статус" style={{ ...field, margin: '8px 0' }} value={i.status}
+                onChange={e => void change(supabase.from('proforma_invoices').update({ status: e.target.value }).eq('id', i.id).select('id'))}>
+                {Object.entries(STATUS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+              </select>
+              <button type="button" style={button} onClick={() => setDoc({ kind: 'invoice', value: i })}>🖨️ Отвори / PDF</button>
             </div>
-
-            <div style={{ fontSize: '16px', fontWeight: 'bold', color: '#881337', marginBottom: '16px' }}>ОБЩО (с ДДС): {total.toFixed(2)} лв.</div>
-            <button onClick={handleSaveInvoice} style={{ width: '100%', backgroundColor: '#881337', color: 'white', border: 'none', padding: '12px', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}>💾 Запази в Supabase</button>
-          </div>
-        </div>
+          ))}
+        </>
       )}
 
-      {activeTab === 'clients' && (
-        <div style={{ backgroundColor: 'white', borderRadius: '12px', padding: '20px' }}>
-          <h3 style={{ marginTop: 0, color: '#0f172a' }}>🏢 Системни Клиенти в Supabase ({clientList.length})</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
-            {clientList.map(c => (
-              <div key={c.id} style={{ border: '1px solid #cbd5e1', padding: '14px', borderRadius: '8px', backgroundColor: '#f8fafc' }}>
-                <div style={{ fontWeight: 'bold', color: '#881337' }}>{c.companyName}</div>
-                <div style={{ fontSize: '12px', color: '#475569' }}>ЕИК: {c.eik} | МОЛ: {c.mol}</div>
+      {tab === 'new' && (
+        <>
+          <div style={column}>
+            {clientSelect(clientId, setClientId)}
+            <label>Дата<input style={field} type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+            <label>Падеж<input style={field} type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} /></label>
+            {contracts.length > 0 && (
+              <select style={field} aria-label="Добави от договор" value="" onChange={e => fromContract(e.target.value)}>
+                <option value="">➕ Добави наем от договор…</option>
+                {contracts.map(k => <option key={k.id} value={k.id}>{k.contract_number} · {k.client_name}</option>)}
+              </select>
+            )}
+          </div>
+
+          <form onSubmit={addLine} style={column}>
+            <input required style={field} placeholder="Описание (напр. печат на винил 8×3)" value={line.description} onChange={e => setLine({ ...line, description: e.target.value })} />
+            <label>Количество<input required style={field} type="number" min="0.01" step="0.01" value={line.quantity} onChange={e => setLine({ ...line, quantity: e.target.value })} /></label>
+            <input required style={field} type="number" min="0.01" step="0.01" placeholder="Единична цена (€ без ДДС)" value={line.unitPrice} onChange={e => setLine({ ...line, unitPrice: e.target.value })} />
+            <button type="submit" style={{ ...button, background: '#334155' }}>➕ Добави ред</button>
+          </form>
+
+          <div style={card}>
+            {!items.length && <p style={{ color: '#64748b' }}>Още няма редове.</p>}
+            {items.map(i => (
+              <div key={i.id} style={{ display: 'flex', gap: 8, alignItems: 'center', borderBottom: '1px solid #e2e8f0', padding: '6px 0' }}>
+                <span style={{ flex: 1 }}>{i.description} — {i.quantity} × {euro(i.unitPrice)}</span>
+                <button type="button" aria-label="Премахни реда" style={danger} onClick={() => setItems(items.filter(x => x.id !== i.id))}>✕</button>
               </div>
             ))}
+            <p>Без ДДС: {euro(net(items))} · <b>Общо с ДДС: {euro(gross(items))}</b></p>
+            <button type="button" disabled={busy} style={{ ...button, width: '100%' }} onClick={() => void saveInvoice()}>💾 Запази проформата</button>
           </div>
-        </div>
+        </>
       )}
 
-      {isNewClientModalOpen && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div style={{ backgroundColor: 'white', padding: '24px', borderRadius: '12px', width: '100%', maxWidth: '440px' }}>
-            <h3 style={{ marginTop: 0, color: '#881337' }}>➕ Нов Клиент в Supabase</h3>
-            <form onSubmit={handleCreateClient} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <input required placeholder="Име на фирмата" value={newCompanyName} onChange={e => setNewCompanyName(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
-              <input placeholder="ЕИК / Булстат" value={newEik} onChange={e => setNewEik(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
-                <button type="button" onClick={() => setIsNewClientModalOpen(false)} style={{ padding: '8px 14px', borderRadius: '6px', border: '1px solid #cbd5e1', background: 'white' }}>Отказ</button>
-                <button type="submit" style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', background: '#16a34a', color: 'white', fontWeight: 'bold' }}>💾 Запис в Supabase</button>
+      {tab === 'ppp' && (
+        <>
+          <form onSubmit={saveProtocol} style={column}>
+            <b>Нов протокол</b>
+            {clientSelect(ppp.clientId, id => setPpp({ ...ppp, clientId: id }))}
+            <select required style={field} aria-label="Обект" value={ppp.billboardId} onChange={e => setPpp({ ...ppp, billboardId: e.target.value })}>
+              <option value="">-- Изберете обект --</option>
+              {billboards.map(b => <option key={b.id} value={b.id}>{b.code} — {b.address}</option>)}
+            </select>
+            <input style={field} placeholder="Кампания / визия" value={ppp.campaign} onChange={e => setPpp({ ...ppp, campaign: e.target.value })} />
+            <input style={field} placeholder="Състояние" value={ppp.condition} onChange={e => setPpp({ ...ppp, condition: e.target.value })} />
+            <input style={field} placeholder="Изпълнител (техник)" value={ppp.technician} onChange={e => setPpp({ ...ppp, technician: e.target.value })} />
+            <button type="submit" disabled={busy} style={button}>💾 Запази протокола</button>
+          </form>
+          {!protocols.length && <p style={{ color: '#64748b' }}>Няма протоколи.</p>}
+          {protocols.map(p => (
+            <div key={p.id} style={card}>
+              <b>{p.ppp_number} · {p.client_name}</b>
+              <div style={{ fontSize: 13, marginBottom: 8 }}>{bgDate(p.date)} · {p.billboard_code} {p.campaign_title}</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" style={button} onClick={() => setDoc({ kind: 'protocol', value: p })}>🖨️ Отвори / PDF</button>
+                <button type="button" style={danger} onClick={() => {
+                  if (window.confirm(`Да се изтрие ли ${p.ppp_number}?`)) void change(supabase.from('ppp_records').delete().eq('id', p.id).select('id'));
+                }}>🗑️ Изтрий</button>
               </div>
-            </form>
-          </div>
-        </div>
+            </div>
+          ))}
+        </>
       )}
 
+      {tab === 'clients' && (
+        <>
+          <button type="button" style={{ ...button, marginBottom: 12 }} onClick={() => { setEditClientId(null); setClientForm(clientForm ? null : emptyClient); }}>
+            {clientForm ? '✕ Затвори' : '➕ Нов клиент'}
+          </button>
+          {clientForm && (
+            <form onSubmit={saveClient} style={column}>
+              {(Object.keys(emptyClient) as (keyof typeof emptyClient)[]).map(key => (
+                <input key={key} required={key === 'company_name'} style={field} placeholder={CLIENT_LABELS[key]} value={clientForm[key]}
+                  onChange={e => setClientForm({ ...clientForm, [key]: e.target.value })} />
+              ))}
+              <button type="submit" disabled={busy} style={button}>💾 Запази клиента</button>
+            </form>
+          )}
+          {!clients.length && <p style={{ color: '#64748b' }}>Няма клиенти.</p>}
+          {clients.map(c => (
+            <div key={c.id} style={card}>
+              <b>{c.company_name}</b>
+              <div style={{ fontSize: 13 }}>{[c.eik && `ЕИК ${c.eik}`, c.mol && `МОЛ: ${c.mol}`, c.email].filter(Boolean).join(' · ')}</div>
+              {c.phone && <div><a href={`tel:${c.phone}`}>📞 {c.phone}</a></div>}
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <button type="button" style={{ ...button, background: '#334155' }} onClick={() => {
+                  setEditClientId(c.id);
+                  setClientForm({
+                    company_name: c.company_name, eik: c.eik ?? '', vat_number: c.vat_number ?? '', mol: c.mol ?? '',
+                    address: c.address ?? '', phone: c.phone ?? '', email: c.email ?? ''
+                  });
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}>✏️ Редакция</button>
+                <button type="button" style={danger} onClick={() => removeClient(c)}>🗑️ Изтрий</button>
+              </div>
+            </div>
+          ))}
+        </>
+      )}
     </div>
   );
 }
