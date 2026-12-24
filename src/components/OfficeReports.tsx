@@ -6,6 +6,8 @@ interface Report {
   id: string;
   billboard_id: string;
   title: string;
+  description: string | null;
+  performed_by: string | null;
   created_at: string;
   image_before_url: string | null;
   image_after_url: string | null;
@@ -31,7 +33,7 @@ export function OfficeReports({ billboards, loggedIn }: { billboards: Billboard[
     const load = async () => {
       setStatus('Зареждане…');
       let query = supabase.from('activities')
-        .select('id, billboard_id, title, created_at, image_before_url, image_after_url')
+        .select('id, billboard_id, title, description, performed_by, created_at, image_before_url, image_after_url')
         .order('created_at', { ascending: false })
         .limit(50);
       if (billboardId) query = query.eq('billboard_id', billboardId);
@@ -122,7 +124,8 @@ export function OfficeReports({ billboards, loggedIn }: { billboards: Billboard[
           <div key={r.id} style={card}>
             <b>{b?.code ?? '—'} · {r.image_after_url ? '✅ Приключен' : '🟠 Без снимка СЛЕД'}</b>
             <div style={{ fontSize: 13 }}>{b?.address}</div>
-            <div style={{ fontSize: 12, color: '#64748b', margin: '4px 0' }}>{r.title} · {new Date(r.created_at).toLocaleString('bg-BG')}</div>
+            <div style={{ fontSize: 12, color: '#64748b', margin: '4px 0' }}>{r.title} · {new Date(r.created_at).toLocaleString('bg-BG')}{r.performed_by && ` · ${r.performed_by}`}</div>
+            {r.description && <p style={{ fontSize: 13, margin: '4px 0' }}>{r.description}</p>}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               {photo(r.image_before_url, 'ПРЕДИ')}
               {photo(r.image_after_url, 'СЛЕД')}

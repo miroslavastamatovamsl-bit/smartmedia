@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Map as BillboardMap } from './components/Map';
 import { ClientPortalView } from './components/ClientPortalView';
+import { ActivityDashboard } from './components/ActivityDashboard';
 import { DashboardView } from './components/DashboardView';
-import { Dashboard } from './components/Dashboard';
 import { DesignerView } from './components/DesignerView';
 import { TechnicianView } from './components/TechnicianView';
 import { TaskBoard, type Task } from './components/TaskBoard';
@@ -230,7 +230,7 @@ function Shell({ user }: { user: AppUser }) {
         {tab === 'inventory' && <InventoryView loggedIn={user.role !== null} canManage={user.role === 'admin' || user.role === 'office_manager'}
           canEditItems={user.role === 'admin' || user.role === 'office_manager' || user.role === 'technician'} />}
         {tab === 'quotes' && <QuoteBuilder billboards={billboards} />}
-        {tab === 'activity' && <Dashboard billboards={billboards} onAddActivity={addActivity} />}
+        {tab === 'activity' && <ActivityDashboard billboards={billboards} loggedIn={user.role !== null} />}
       </main>
     </div>
   );
