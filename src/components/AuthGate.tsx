@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { clearCache, readCache, writeCache, type CachedUser } from '../lib/cache';
+import { listItems } from '../lib/outbox';
 
 export type AppRole = 'client' | 'admin' | 'designer' | 'technician' | 'office_manager';
 
 export interface AppUser {
+  id: string;
   role: AppRole | null; // null = разглеждане без вход
   email: string;
   exit: () => void;
@@ -18,35 +21,57 @@ export function AuthGate({ children }: { children: (user: AppUser) => ReactNode 
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [guest, setGuest] = useState(false);
-  const [profile, setProfile] = useState<{ id: string; role: AppRole } | null>(null);
+  // Запомненият потребител позволява работа без мрежа
+  const [cached, setCached] = useState(() => readCache<CachedUser>('user'));
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+  const [profile, setProfile] = useState<{ id: string; role: AppRole } | null>(
+    () => (cached ? { id: cached.id, role: cached.role as AppRole } : null));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(({ data, error: problem }) => {
+      if (problem?.name === 'AuthRetryableFetchError') setOffline(true);
       setSession(data.session);
       setReady(true);
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'SIGNED_OUT') {
+        clearCache();
+        setCached(null);
+      }
+      setSession(next);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
   const userId = session?.user.id;
 
+  const userEmail = session?.user.email ?? '';
+
   useEffect(() => {
     if (!userId) return;
     supabase.from('profiles').select('role').eq('id', userId).single().then(({ data }) => {
-      if (data) setProfile({ id: userId, role: data.role as AppRole });
-      else setError('Профилът не може да се зареди. Проверете връзката.');
+      if (data) {
+        const next = { id: userId, email: userEmail, role: data.role as AppRole };
+        setProfile(next);
+        setCached(next);
+        writeCache('user', next);
+      } else setError('Профилът не може да се зареди. Проверете връзката.');
     });
-  }, [userId]);
+  }, [userId, userEmail]);
 
-  const signOut = () => {
+  const signOut = async () => {
+    const id = userId ?? cached?.id;
+    const waiting = id ? await listItems(id).catch(() => []) : [];
+    if (waiting.length && !window.confirm(`Има ${waiting.length} неизпратени записа. Те ще останат в телефона до следващия ви вход. Изход?`)) return;
     setError('');
     setProfile(null);
-    void supabase.auth.signOut();
+    setCached(null);
+    clearCache();
+    void supabase.auth.signOut({ scope: 'local' });
   };
 
   const login = async (e: FormEvent) => {
@@ -59,17 +84,21 @@ export function AuthGate({ children }: { children: (user: AppUser) => ReactNode 
     setBusy(false);
   };
 
-  if (guest) return <>{children({ role: null, email: '', exit: () => setGuest(false) })}</>;
+  if (guest) return <>{children({ id: '', role: null, email: '', exit: () => setGuest(false) })}</>;
+  if (!session && offline && cached) {
+    return <>{children({ id: cached.id, role: cached.role as AppRole, email: cached.email, exit: () => void signOut() })}</>;
+  }
+
   if (!ready) return <div style={box}>Зареждане…</div>;
 
   if (session) {
     if (profile?.id === userId && profile) {
-      return <>{children({ role: profile.role, email: session.user.email ?? '', exit: signOut })}</>;
+      return <>{children({ id: profile.id, role: profile.role, email: userEmail, exit: () => void signOut() })}</>;
     }
     return (
       <div style={box}>
         <p>{error || 'Зареждане на профила…'}</p>
-        <button style={main} onClick={signOut}>Изход</button>
+        <button style={main} onClick={() => void signOut()}>Изход</button>
       </div>
     );
   }

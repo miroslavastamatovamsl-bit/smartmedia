@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import type { Billboard, BillboardCondition } from '../types/billboard';
 import type { InventoryItem } from '../types/inventory';
-import { supabase } from '../lib/supabase';
 import { calculateDistanceKm } from '../utils/routeOptimizer';
-import { uploadPhoto } from '../lib/uploadPhoto';
+import { flush, listItems, saveItem } from '../lib/outbox';
 import { PhotoField, type Photo } from './PhotoField';
 import { ReportHistory } from './ReportHistory';
 import { AddObjectForm, type NewObject } from './AddObjectForm';
@@ -11,6 +10,7 @@ import { AddObjectForm, type NewObject } from './AddObjectForm';
 interface TechnicianViewProps {
   billboards: Billboard[];
   inventory: InventoryItem[];
+  userId: string;
   canUpload: boolean;
   canDelete: boolean;
   picked: { id: string; at: number } | null; // избор от картата
@@ -32,7 +32,7 @@ const card = { background: 'white', border: '1px solid #cbd5e1', borderRadius: 1
 const field = { display: 'block', width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 16 } as const;
 const action = { flex: 1, textAlign: 'center', padding: 12, borderRadius: 8, fontWeight: 'bold', textDecoration: 'none', color: 'white', border: 'none', cursor: 'pointer' } as const;
 
-export function TechnicianView({ billboards, inventory, canUpload, canDelete, picked, onAddObject, onDeleteObject, performedBy, onAddActivity, onDeductInventory }: TechnicianViewProps) {
+export function TechnicianView({ billboards, inventory, userId, canUpload, canDelete, picked, onAddObject, onDeleteObject, performedBy, onAddActivity, onDeductInventory }: TechnicianViewProps) {
   const [selectedId, setSelectedId] = useState('');
   const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [work, setWork] = useState<keyof typeof WORK>('mounting');
@@ -47,6 +47,12 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pi
   const [version, setVersion] = useState(0);
   const [adding, setAdding] = useState(false);
   const pickerRef = useRef<HTMLSelectElement>(null);
+
+  useEffect(() => {
+    const reload = () => setVersion(v => v + 1);
+    window.addEventListener('outbox-synced', reload);
+    return () => window.removeEventListener('outbox-synced', reload);
+  }, []);
 
   useEffect(() => {
     if (!('geolocation' in navigator)) return;
@@ -107,20 +113,26 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pi
     setMessage('');
     const title = `${WORK[work].label} · ${selected.code}`;
     try {
+      let result = '✅ Демо режим: отчетът не се качва и изчезва при презареждане.';
       if (canUpload) {
-        const beforePath = before ? await uploadPhoto(selected.id, 'before', before.blob) : null;
-        const afterPath = after ? await uploadPhoto(selected.id, 'after', after.blob) : null;
+        // Първо в телефона, после към сървъра: снимките не се губят при прекъсване
+        const id = crypto.randomUUID();
         const gps = position ? ` [GPS ${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}]` : '';
-        const { error } = await supabase.from('activities').insert([{
-          billboard_id: selected.id,
-          type: WORK[work].dbType,
-          title,
-          description: `${note}${gps}`.trim(),
-          performed_by: performedBy,
-          image_before_url: beforePath,
-          image_after_url: afterPath
-        }]);
-        if (error) throw error;
+        const material = materialId ? inventory.find(i => i.id === materialId) : undefined;
+        await saveItem({
+          kind: 'report', id, userId, createdAt: new Date().toISOString(), label: title,
+          row: { billboard_id: selected.id, type: WORK[work].dbType, title, description: `${note}${gps}`.trim(), performed_by: performedBy },
+          before: before?.blob,
+          after: after?.blob,
+          material: material && { id: material.id, quantity, note: `Отчет ${selected.code}: ${WORK[work].label}` }
+        });
+        await flush(userId).catch(() => undefined);
+        const waiting = (await listItems(userId)).find(i => i.id === id);
+        result = !waiting ? '✅ Отчетът и снимките са записани.'
+          : waiting.error ? `⚠️ ${waiting.error}`
+          : '📴 Отчетът е запазен в телефона и ще се изпрати при връзка.';
+      } else if (materialId) {
+        onDeductInventory(materialId, quantity);
       }
       onAddActivity({
         billboardId: selected.id,
@@ -131,15 +143,14 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pi
         imageBeforeUrl: before?.url,
         imageAfterUrl: after?.url
       }, condition);
-      if (materialId) onDeductInventory(materialId, quantity);
-      setMessage(canUpload ? '✅ Отчетът и снимките са записани.' : '✅ Демо режим: отчетът не се качва и изчезва при презареждане.');
+      setMessage(result);
       setBefore(null);
       setAfter(null);
       setNote('');
       setMaterialId('');
       setVersion(v => v + 1);
     } catch {
-      setMessage('❌ Качването не успя. Снимките са запазени на екрана. Проверете връзката и опитайте пак.');
+      setMessage('❌ Отчетът не беше запазен в телефона. Снимките са на екрана. Освободете памет и опитайте пак.');
     } finally {
       setBusy(false);
     }
@@ -163,7 +174,10 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pi
         <AddObjectForm codes={billboards.map(b => b.code)} position={position} onSave={onAddObject}
           onDone={id => { setAdding(false); if (id) selectObject(id); }} />
       ) : (
-        <button type="button" onClick={() => setAdding(true)} style={{ ...action, width: '100%', marginBottom: 12, background: '#166534' }}>➕ Нов обект</button>
+        <button type="button" onClick={() => {
+          if (canUpload && !navigator.onLine) window.alert('Нов обект се добавя само при връзка с мрежата.');
+          else setAdding(true);
+        }} style={{ ...action, width: '100%', marginBottom: 12, background: '#166534' }}>➕ Нов обект</button>
       )}
 
       {selected && (
@@ -207,7 +221,7 @@ export function TechnicianView({ billboards, inventory, canUpload, canDelete, pi
             <input style={field} type="number" min="1" value={quantity} onChange={e => setQuantity(Math.max(1, Number(e.target.value)))} />
           )}
           {message && <p style={{ margin: 0 }}>{message}</p>}
-          <button type="submit" disabled={busy} style={{ ...action, background: '#881337' }}>{busy ? 'Качване…' : '💾 Запази отчета'}</button>
+          <button type="submit" disabled={busy} style={{ ...action, background: '#881337' }}>{busy ? 'Записване…' : '💾 Запази отчета'}</button>
         </form>
       )}
 

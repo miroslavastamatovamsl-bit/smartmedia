@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Map as BillboardMap } from './components/Map';
 import { ClientPortalView } from './components/ClientPortalView';
+import { OfflineBar } from './components/OfflineBar';
+import { readCache, writeCache } from './lib/cache';
 import { ActivityDashboard } from './components/ActivityDashboard';
 import { DashboardView } from './components/DashboardView';
 import { DesignerView } from './components/DesignerView';
@@ -67,22 +69,29 @@ function Shell({ user }: { user: AppUser }) {
   const menu = MENU.filter(([id]) => (allowed ?? ['map']).includes(id));
   const [tab, setTab] = useState('map');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [billboards, setBillboards] = useState<Billboard[]>(DEMO_BILLBOARDS);
-  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [billboards, setBillboards] = useState<Billboard[]>(
+    () => (user.role && readCache<Billboard[]>('billboards')) || DEMO_BILLBOARDS);
+  const [inventory, setInventory] = useState<InventoryItem[]>(
+    () => (user.role && readCache<InventoryItem[]>('inventory')) || []);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [newPosition, setNewPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [adding, setAdding] = useState(false);
   const [routeStops, setRouteStops] = useState<RouteStop[]>([]);
 
   useEffect(() => {
-    supabase.from('billboards').select('*').then(({ data }) => {
+    const load = () => void supabase.from('billboards').select('*').then(({ data }) => {
       if (!data?.length) return;
-      setBillboards(data.map(r => ({
+      const list = data.map(r => ({
         ...demo(r.id, r.code, r.address, r.city, String(r.type).toLowerCase(), r.size,
           Number(r.lat), Number(r.lng), r.status === 'free' ? 'available' : r.status, Number(r.monthly_price)),
-      })));
+      }));
+      setBillboards(list);
+      if (user.role) writeCache('billboards', list);
     });
-  }, []);
+    load();
+    window.addEventListener('online', load);
+    return () => window.removeEventListener('online', load);
+  }, [user.role]);
 
   const [picked, setPicked] = useState<{ id: string; at: number } | null>(null);
 
@@ -139,11 +148,18 @@ function Shell({ user }: { user: AppUser }) {
   // Наличностите се презареждат при смяна на менюто
   const loadInventory = useCallback(async () => {
     const { data } = await supabase.from('inventory').select('*').order('name');
-    setInventory((data ?? []).map(r => ({ ...r, size: r.size ?? undefined, updatedAt: r.updated_at })) as InventoryItem[]);
+    if (!data) return; // без мрежа оставаме с последно заредените наличности
+    const list = data.map(r => ({ ...r, size: r.size ?? undefined, updatedAt: r.updated_at })) as InventoryItem[];
+    setInventory(list);
+    writeCache('inventory', list);
   }, []);
 
   useEffect(() => {
-    if (user.role) void loadInventory();
+    if (!user.role) return;
+    void loadInventory();
+    const reload = () => void loadInventory();
+    window.addEventListener('outbox-synced', reload);
+    return () => window.removeEventListener('outbox-synced', reload);
   }, [user.role, tab, loadInventory]);
 
   const deductInventory = async (itemId: string, quantity: number) => {
@@ -190,6 +206,7 @@ function Shell({ user }: { user: AppUser }) {
       )}
 
       <main style={{ padding: 12, maxWidth: 1200, margin: '0 auto' }}>
+        {user.role && <OfflineBar userId={user.id} />}
         {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={addLead} publicOnly={user.role === null || user.role === 'client'} /></>}
         {tab === 'admin' && (
           <>
@@ -217,7 +234,7 @@ function Shell({ user }: { user: AppUser }) {
             <TaskBoard mode="tech" billboards={billboards} loggedIn={user.role !== null}
               onOpenReport={id => setPicked({ id, at: Date.now() })} />
             <TechnicianView billboards={billboards} inventory={inventory}
-              canUpload={user.role !== null} performedBy={user.email || 'Демо техник'} canDelete={user.role === 'admin'} picked={picked} onAddObject={addObject} onDeleteObject={deleteObject}
+              userId={user.id} canUpload={user.role !== null} performedBy={user.email || 'Демо техник'} canDelete={user.role === 'admin'} picked={picked} onAddObject={addObject} onDeleteObject={deleteObject}
               onAddActivity={(act, c) => { void addActivity(act, c); }} onDeductInventory={(id, qty) => void deductInventory(id, qty)} />
             <RouteOptimizerView billboards={billboards} onShowOnMap={setRouteStops} />
           </>

@@ -49,3 +49,15 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </GlobalErrorBoundary>
   </React.StrictMode>
 );
+
+// Отваряне без мрежа: само в публикуваната версия
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', async () => {
+    await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+    const registration = await navigator.serviceWorker.ready;
+    const files = performance.getEntriesByType('resource')
+      .map(e => e.name)
+      .filter(name => name.startsWith(window.location.origin + import.meta.env.BASE_URL + 'assets/'));
+    registration.active?.postMessage({ files });
+  });
+}

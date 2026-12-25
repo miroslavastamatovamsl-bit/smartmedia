@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Billboard } from '../types/billboard';
 import { supabase } from '../lib/supabase';
+import { readCache, writeCache, type CachedUser } from '../lib/cache';
+import { flush, listItems, saveItem, type OutboxItem } from '../lib/outbox';
 
 export interface Task {
   id: string;
@@ -46,12 +48,30 @@ export function TaskBoard({ mode, billboards, loggedIn, onOpenReport, onLoaded }
       .select('id, billboard_id, tech_id, type, priority, status, notes, scheduled_date')
       .order('scheduled_date', { ascending: true })
       .limit(200);
-    if (readError) setError('Задачите не могат да се заредят.');
-    else {
-      setTasks(data as Task[]);
-      onLoaded?.(data as Task[]);
+    let list = data as Task[] | null;
+    if (list) writeCache(`tasks-${mode}`, list);
+    else list = readCache<Task[]>(`tasks-${mode}`) ?? [];
+    setError(readError ? 'Няма връзка: показани са последно заредените задачи.' : '');
+    // Чакащите в телефона промени се виждат веднага
+    const me = readCache<CachedUser>('user')?.id;
+    const waiting: OutboxItem[] = mode === 'tech' && me ? await listItems(me).catch(() => []) : [];
+    for (const item of waiting) {
+      if (item.error) continue;
+      if (item.kind === 'status') list = list.map(t => (t.id === item.taskId ? { ...t, status: item.status, tech_id: item.userId } : t));
+      if (item.kind === 'signal' && !list.some(t => t.id === item.id)) {
+        list = [...list, { ...item.row, id: item.id, priority: item.row.priority as Task['priority'], type: 'repair', status: 'pending', tech_id: null }];
+      }
     }
-  }, [onLoaded]);
+    setTasks(list);
+    onLoaded?.(list);
+  }, [mode, onLoaded]);
+
+  useEffect(() => {
+    if (!loggedIn) return;
+    const reload = () => void load();
+    window.addEventListener('outbox-synced', reload);
+    return () => window.removeEventListener('outbox-synced', reload);
+  }, [loggedIn, load]);
 
   useEffect(() => {
     if (!loggedIn) return;
@@ -77,20 +97,50 @@ export function TaskBoard({ mode, billboards, loggedIn, onOpenReport, onLoaded }
     return !problem && !!data?.length;
   };
 
+  // Записите на техника минават през опашката в телефона
+  const queue = async (item: (me: string) => OutboxItem) => {
+    const me = readCache<CachedUser>('user')?.id;
+    if (!me) return false;
+    setBusy(true);
+    setError('');
+    try {
+      await saveItem(item(me));
+      await flush(me).catch(() => undefined);
+      await load();
+      return true;
+    } catch {
+      setError('Записът не беше запазен в телефона.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const code = (id: string) => billboards.find(b => b.id === id)?.code ?? '';
+
   const create = async (e: FormEvent) => {
     e.preventDefault();
     if (!form) return;
-    const row = office
-      ? { ...form, tech_id: form.tech_id || null }
-      : { billboard_id: form.billboard_id, type: 'repair', priority: form.priority, scheduled_date: today(), notes: form.notes };
-    const ok = await run(() => supabase.from('maintenance_tasks').insert([row]).select('id'), 'Записът не успя.');
+    const ok = office
+      ? await run(() => supabase.from('maintenance_tasks').insert([{ ...form, tech_id: form.tech_id || null }]).select('id'), 'Записът не успя.')
+      : await queue(me => ({
+          kind: 'signal', id: crypto.randomUUID(), userId: me, createdAt: new Date().toISOString(),
+          label: `⚠️ Сигнал · ${code(form.billboard_id)}`,
+          row: { billboard_id: form.billboard_id, priority: form.priority, scheduled_date: today(), notes: form.notes }
+        }));
     if (ok) setForm(null);
   };
 
   const move = async (task: Task, status: Task['status']) => {
+    if (office) {
+      await run(() => supabase.from('maintenance_tasks').update({ status }).eq('id', task.id).select('id'), 'Статусът не беше сменен.');
+      return;
+    }
     // Техникът поема свободна задача, когато я започне
-    const changes = office ? { status } : { status, tech_id: (await supabase.auth.getUser()).data.user?.id };
-    await run(() => supabase.from('maintenance_tasks').update(changes).eq('id', task.id).select('id'), 'Статусът не беше сменен.');
+    await queue(me => ({
+      kind: 'status', id: crypto.randomUUID(), userId: me, createdAt: new Date().toISOString(),
+      label: `${STATUSES[status]} · ${code(task.billboard_id)}`, taskId: task.id, status
+    }));
   };
 
   const remove = async (task: Task) => {
