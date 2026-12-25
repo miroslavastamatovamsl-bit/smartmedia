@@ -37,7 +37,7 @@ const DEMO_BILLBOARDS: Billboard[] = [
 const now = () => new Date().toISOString();
 
 // Сменя се при всяко публикуване, за да се вижда коя версия е на телефона
-const VERSION = '25.12-2';
+const VERSION = '25.12-3';
 
 const MENU = [
   ['map', '🗺️ Клиент (Портал и Карта)'],
@@ -224,7 +224,7 @@ function Shell({ user }: { user: AppUser }) {
 
       <main style={{ padding: 12, maxWidth: 1200, margin: '0 auto' }}>
         {user.role && <OfflineBar userId={user.id} />}
-        {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={addLead} publicOnly={user.role === null || user.role === 'client'} /></>}
+        {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={addLead} /></>}
         {tab === 'admin' && (
           <>
             <DashboardView billboards={billboards} tasks={tasks}
