@@ -1,26 +1,28 @@
-# Use the official .NET SDK image as the base image  
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build  
+# Stage 1: Build the application  
+FROM node:20-alpine AS builder  
 
-# Set the working directory in the container  
 WORKDIR /app  
 
-# Copy the project file and restore dependencies  
-COPY *.csproj ./  
-RUN dotnet restore  
+# Copy package.json and package-lock.json  
+COPY package*.json ./  
+
+# Install dependencies  
+RUN npm install  
 
 # Copy the rest of the application  
-COPY . ./  
+COPY . .  
 
 # Build the application  
-RUN dotnet publish -c Release -o out  
+RUN npm run build  
 
-# Use a minimal runtime image for the final image  
-FROM mcr.microsoft.com/dotnet/aspnet:8.0  
-WORKDIR /app  
-COPY --from=build /app/out ./  
+# Stage 2: Serve with Nginx  
+FROM nginx:alpine  
 
-# Expose the port the app will run on  
+# Copy built files from builder stage  
+COPY --from=builder /app/dist /usr/share/nginx/html  
+
+# Expose port 80  
 EXPOSE 80  
 
-# Set the entry point for the container  
-ENTRYPOINT ["dotnet", "SmartMedia.dll"]  
+# Start Nginx  
+CMD ["nginx", "-g", "daemon off;"]
