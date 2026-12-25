@@ -12,6 +12,7 @@ interface Inquiry {
   request: string | null;
   budget: number | null;
   status: string;
+  source: 'office' | 'web';
   created_at: string;
 }
 
@@ -153,7 +154,7 @@ export function OfficeSales({ billboards, loggedIn }: { billboards: Billboard[];
       {!inquiries.length && <p style={{ color: '#64748b' }}>Няма запитвания.</p>}
       {inquiries.map(i => (
         <div key={i.id} style={card}>
-          <b>{i.client_name}</b>
+          <b>{i.client_name}</b>{i.source === 'web' && <span style={{ fontSize: 12, color: '#1d4ed8' }}> · 🌐 от сайта</span>}
           <div style={{ fontSize: 13 }}>
             {i.phone && <a href={`tel:${i.phone}`}>📞 {i.phone}</a>} {i.email && <a href={`mailto:${i.email}`}>✉️ {i.email}</a>}
           </div>

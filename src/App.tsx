@@ -37,7 +37,7 @@ const DEMO_BILLBOARDS: Billboard[] = [
 const now = () => new Date().toISOString();
 
 // Сменя се при всяко публикуване, за да се вижда коя версия е на телефона
-const VERSION = '25.12-3';
+const VERSION = '25.12-4';
 
 const MENU = [
   ['map', '🗺️ Клиент (Портал и Карта)'],
@@ -181,14 +181,12 @@ function Shell({ user }: { user: AppUser }) {
     await loadInventory();
   };
 
+  // Заявките от портала минават през функция в базата, която проверява и ограничава броя им
   const addLead = async (lead: Lead): Promise<boolean> => {
-    if (!user.role) {
-      return false;
-    }
-    const { error } = await supabase.from('inquiries').insert([{
-      client_name: lead.clientName, phone: lead.phone, email: lead.email,
-      request: lead.requestedLocations, budget: lead.budgetBgn || null
-    }]);
+    const { error } = await supabase.rpc('submit_inquiry', {
+      p_name: lead.clientName, p_phone: lead.phone, p_email: lead.email,
+      p_request: lead.requestedLocations, p_budget: lead.budgetBgn || null
+    });
     return !error;
   };
 

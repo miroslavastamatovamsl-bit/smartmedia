@@ -148,6 +148,10 @@ export function ClientPortalView({ billboards, onAddLead }: ClientPortalViewProp
                   ))}
                 </div>
 
+                <label style={{ fontSize: 13 }}>
+                  <input type="checkbox" required /> Съгласен съм „МАРТ МЕДИЯ“ ЕООД да ползва тези данни, за да отговори на заявката.
+                </label>
+
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}>
                   <button type="button" onClick={() => setIsModalOpen(false)} style={{ padding: '8px 14px', borderRadius: '6px', border: '1px solid #cbd5e1', background: 'white', cursor: 'pointer', fontSize: '12px' }}>Отказ</button>
                   <button type="submit" style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', background: '#881337', color: 'white', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px' }}>Изпрати Заявката</button>
