@@ -15,17 +15,6 @@ jobs:
       - name: Checkout code  
         uses: actions/checkout@v4  
 
-      - name: Set up .NET SDK  
-        uses: actions/setup-dotnet@v4  
-        with:  
-          dotnet-version: '8.0.x'  
-
-      - name: Restore dependencies  
-        run: dotnet restore  
-
-      - name: Build  
-        run: dotnet build --no-restore  
-
       - name: Set up Docker Buildx  
         uses: docker/setup-buildx-action@v3  
 
@@ -42,4 +31,5 @@ jobs:
           context: .  
           push: true  
           tags: ghcr.io/${{ github.repository }}/smartmedia:latest  
-          platforms: linux/amd64,linux/arm64  
+          platforms: linux/amd64,linux/arm64
+          
