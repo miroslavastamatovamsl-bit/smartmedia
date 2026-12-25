@@ -2,7 +2,7 @@ name: Build and Deploy to GHCR
 
 on:  
   push:  
-    branches: [ "menus-login" ]  
+    branches: [ "main" ]
 
 jobs:  
   build-and-push:  
