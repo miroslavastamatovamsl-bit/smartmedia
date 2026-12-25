@@ -56,7 +56,7 @@ export function OfflineBar({ userId }: { userId: string }) {
   };
 
   return (
-    <div style={{ background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: 10, padding: 10, marginBottom: 12, color: '#92400e' }}>
+    <div style={{ position: 'sticky', top: 62, zIndex: 1500, maxHeight: '70vh', overflowY: 'auto', background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: 10, padding: 10, marginBottom: 12, color: '#92400e' }}>
       <button type="button" onClick={() => setOpen(o => !o)}
         style={{ background: 'none', border: 'none', padding: 4, width: '100%', textAlign: 'left', fontWeight: 'bold', color: '#92400e', fontSize: 14 }}>
         {online ? '' : '📴 Без мрежа · '}⏳ Чакащи записи: {items.length}

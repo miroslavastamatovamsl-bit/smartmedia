@@ -36,6 +36,9 @@ const DEMO_BILLBOARDS: Billboard[] = [
 
 const now = () => new Date().toISOString();
 
+// Сменя се при всяко публикуване, за да се вижда коя версия е на телефона
+const VERSION = '25.12-2';
+
 const MENU = [
   ['map', '🗺️ Клиент (Портал и Карта)'],
   ['admin', '📊 Администратор (Kanban)'],
@@ -69,6 +72,16 @@ function Shell({ user }: { user: AppUser }) {
   const menu = MENU.filter(([id]) => (allowed ?? ['map']).includes(id));
   const [tab, setTab] = useState('map');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
   const [billboards, setBillboards] = useState<Billboard[]>(
     () => (user.role && readCache<Billboard[]>('billboards')) || DEMO_BILLBOARDS);
   const [inventory, setInventory] = useState<InventoryItem[]>(
@@ -190,7 +203,11 @@ function Shell({ user }: { user: AppUser }) {
     <div style={{ minHeight: '100vh', background: '#f8fafc', color: '#0f172a', fontFamily: 'sans-serif' }}>
       <header style={{ background: '#881337', color: 'white', padding: 12, display: 'flex', gap: 12, alignItems: 'center', position: 'sticky', top: 0, zIndex: 2000 }}>
         {menu.length > 1 && <button onClick={() => setMenuOpen(o => !o)} style={{ padding: '8px 14px', borderRadius: 8 }}>☰ Меню</button>}
-        <b style={{ flex: 1 }}>SmartMedia ERP — Бургас</b>
+        <b style={{ flex: 1 }}>SmartMedia ERP — Бургас
+          <span style={{ display: 'block', fontSize: 11, fontWeight: 'normal', opacity: 0.85 }}>
+            {online ? `🟢 Онлайн · версия ${VERSION}` : `📴 Без мрежа · версия ${VERSION}`}
+          </span>
+        </b>
         <button onClick={user.exit} title={user.email} style={{ padding: '8px 12px', borderRadius: 8 }}>{user.role ? 'Изход' : 'Вход'}</button>
       </header>
 
