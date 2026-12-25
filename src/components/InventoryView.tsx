@@ -1,431 +1,361 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
-import type { InventoryItem, ItemCategory, ItemCondition } from '../types/inventory';
-import { VehicleLogModal } from './VehicleLogModal';
-import type { VehicleDocuments, VehicleServiceEntry } from '../types/vehicle';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { supabase } from '../lib/supabase';
 
-interface InventoryViewProps {
-  items: InventoryItem[];
-  onUpdateItems: (items: InventoryItem[]) => void;
+interface Item {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  size: string | null;
+  quantity: number;
+  unit: string;
+  condition: string | null;
+  location: string | null;
+  assigned_to: string | null;
+  notes: string | null;
 }
 
-export function InventoryView({ items, onUpdateItems }: InventoryViewProps) {
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [selectedCondition, setSelectedCondition] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
-  const [selectedVehicleItem, setSelectedVehicleItem] = useState<InventoryItem | null>(null);
+interface Movement {
+  id: string;
+  item_id: string;
+  delta: number;
+  note: string | null;
+  user_email: string | null;
+  created_at: string;
+}
 
-  const [newCode, setNewCode] = useState('');
-  const [newName, setNewName] = useState('');
-  const [newCategory, setNewCategory] = useState<ItemCategory>('material');
-  const [newSize, setNewSize] = useState('');
-  const [newQuantity, setNewQuantity] = useState<number>(1);
-  const [newUnit, setNewUnit] = useState('бр.');
-  const [newCondition, setNewCondition] = useState<ItemCondition>('new');
-  const [newAssignedTo, setNewAssignedTo] = useState('');
-  const [newLocation, setNewLocation] = useState('');
-  const [newNotes, setNewNotes] = useState('');
+interface Vehicle {
+  id: string;
+  plate: string;
+  name: string;
+  assigned_to: string | null;
+  mileage_km: number;
+  insurance_expiry: string | null;
+  mot_expiry: string | null;
+  vignette_expiry: string | null;
+  casco_expiry: string | null;
+  notes: string | null;
+}
 
-  const handleQuantityChange = (id: string, delta: number) => {
-    const updated = items.map((item) => {
-      if (item.id !== id) return item;
-      const updatedQty = Math.max(0, item.quantity + delta);
-      return { ...item, quantity: updatedQty, updatedAt: new Date().toISOString() };
-    });
-    onUpdateItems(updated);
+interface VehicleLog {
+  id: string;
+  vehicle_id: string;
+  log_date: string;
+  mileage_km: number;
+  type: string;
+  description: string;
+  cost: number;
+  next_service_km: number | null;
+  performer: string | null;
+}
+
+const CATEGORIES: Record<string, string> = {
+  material: '📦 Материали', fastener: '🔩 Крепежи', tool: '🛠️ Инструменти', chemical: '🧪 Химия', equipment: '🪜 Оборудване'
+};
+const CONDITIONS: Record<string, string> = { new: '🟢 Нов', used: '🔵 Използван', scrapped: '🔴 Бракуван' };
+const LOG_TYPES: Record<string, string> = {
+  trip: '🛣️ Курс', fuel: '⛽ Зареждане', damage: '⚠️ Повреда', oil: '🛢️ Масло и филтри', repair: '🛠️ Ремонт',
+  tires: '🛞 Гуми', inspection: '🔍 Преглед', other: '📦 Друго'
+};
+const DOCS = [['insurance_expiry', 'Гражданска отговорност'], ['mot_expiry', 'Технически преглед'], ['vignette_expiry', 'Винетка'], ['casco_expiry', 'Каско']] as const;
+
+const emptyItem = { code: '', name: '', category: 'material', size: '', quantity: '0', unit: 'бр.', condition: 'new', location: '', assigned_to: '', notes: '' };
+const emptyVehicle = { plate: '', name: '', assigned_to: '', mileage_km: '0', insurance_expiry: '', mot_expiry: '', vignette_expiry: '', casco_expiry: '', notes: '' };
+const emptyLog = { type: 'trip', mileage_km: '', description: '', cost: '', next_service_km: '', performer: '' };
+
+const field = { padding: 10, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 16, width: '100%', boxSizing: 'border-box' } as const;
+const card = { border: '1px solid #cbd5e1', borderRadius: 12, padding: 12, marginBottom: 12, background: 'white' } as const;
+const column = { ...card, display: 'flex', flexDirection: 'column', gap: 8 } as const;
+const button = { padding: '10px 12px', borderRadius: 8, border: 'none', background: '#881337', color: 'white', fontWeight: 'bold', cursor: 'pointer' } as const;
+const grey = { ...button, background: '#334155' } as const;
+const danger = { ...button, background: 'white', color: '#b91c1c', border: '1px solid #b91c1c' } as const;
+
+const bgDate = (iso: string) => iso.slice(0, 10).split('-').reverse().join('.');
+const docState = (iso: string | null) => {
+  if (!iso) return { text: 'няма данни', color: '#64748b' };
+  const days = Math.ceil((new Date(`${iso}T23:59:59`).getTime() - Date.now()) / 86400000) - 1;
+  if (days < 0) return { text: `🔴 изтекла на ${bgDate(iso)}`, color: '#dc2626' };
+  if (days <= 30) return { text: `⚠️ до ${bgDate(iso)} (${days} дни)`, color: '#d97706' };
+  return { text: `🟢 до ${bgDate(iso)}`, color: '#16a34a' };
+};
+
+export function InventoryView({ loggedIn, canManage, canEditItems }: { loggedIn: boolean; canManage: boolean; canEditItems: boolean }) {
+  const [tab, setTab] = useState<'stock' | 'vehicles' | 'history'>('stock');
+  const [items, setItems] = useState<Item[]>([]);
+  const [movements, setMovements] = useState<Movement[]>([]);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [logs, setLogs] = useState<VehicleLog[]>([]);
+  const [search, setSearch] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [itemForm, setItemForm] = useState<typeof emptyItem | null>(null);
+  const [itemId, setItemId] = useState<string | null>(null);
+  const [vehicleForm, setVehicleForm] = useState<typeof emptyVehicle | null>(null);
+  const [vehicleId, setVehicleId] = useState<string | null>(null);
+  const [logFor, setLogFor] = useState<string | null>(null);
+  const [log, setLog] = useState(emptyLog);
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+
+  const load = useCallback(async () => {
+    const [a, b, c, d] = await Promise.all([
+      supabase.from('inventory').select('*').order('name'),
+      supabase.from('inventory_movements').select('*').order('created_at', { ascending: false }).limit(100),
+      supabase.from('vehicles').select('*').order('plate'),
+      supabase.from('vehicle_logs').select('*').order('log_date', { ascending: false }).order('created_at', { ascending: false }).limit(300)
+    ]);
+    if (a.error || b.error || c.error || d.error) setError('Част от данните не могат да се заредят.');
+    setItems((a.data ?? []) as Item[]);
+    setMovements((b.data ?? []) as Movement[]);
+    setVehicles((c.data ?? []) as Vehicle[]);
+    setLogs((d.data ?? []) as VehicleLog[]);
+  }, []);
+
+  useEffect(() => {
+    if (loggedIn) void load();
+  }, [loggedIn, load]);
+
+  if (!loggedIn) return <div style={card}>Складът и автомобилите се виждат само след вход.</div>;
+
+  const change = async (query: PromiseLike<{ error: { code?: string } | null; data: unknown }>) => {
+    setBusy(true);
+    const { error: problem, data } = await query;
+    const ok = !problem && !(Array.isArray(data) && !data.length);
+    setError(ok ? '' : problem?.code === '23505' ? 'Вече има запис с този код или номер.' : 'Промяната не беше записана.');
+    await load();
+    setBusy(false);
+    return ok;
   };
 
-  const handleSaveVehicleData = (itemId: string, docs: VehicleDocuments, logs: VehicleServiceEntry[]) => {
-    const updated = items.map((item) => {
-      if (item.id !== itemId) return item;
-      return { ...item, vehicleDocs: docs, vehicleServiceLogs: logs, updatedAt: new Date().toISOString() };
-    });
-    onUpdateItems(updated);
+  const move = async (item: Item, sign: 1 | -1) => {
+    const amount = Math.floor(Number(amounts[item.id] ?? '1'));
+    if (!(amount > 0)) return setError('Въведете количество, по-голямо от 0.');
+    if (sign < 0 && amount > item.quantity) return setError(`Няма достатъчно от „${item.name}“.`);
+    const ok = await change(supabase.rpc('move_inventory', { p_item: item.id, p_delta: sign * amount, p_note: sign < 0 ? 'Взето от склада' : 'Върнато / доставено' }));
+    if (ok) setAmounts(a => ({ ...a, [item.id]: '1' }));
   };
 
-  const handleAddItem = (e: FormEvent) => {
+  const saveItem = async (e: FormEvent) => {
     e.preventDefault();
-    if (!newName || !newCode) return;
+    if (!itemForm) return;
+    const { quantity, ...rest } = itemForm;
+    const table = supabase.from('inventory');
+    const query = itemId
+      ? table.update({ ...rest, updated_at: new Date().toISOString() }).eq('id', itemId)
+      : table.insert([{ ...rest, id: crypto.randomUUID(), quantity: Math.max(0, Math.floor(Number(quantity) || 0)) }]);
+    if (await change(query.select('id'))) setItemForm(null);
+  };
 
-    const newItem: InventoryItem = {
-      id: `inv-${Date.now()}`,
-      code: newCode.trim().toUpperCase(),
-      name: newName.trim(),
-      category: newCategory,
-      size: newSize.trim() || undefined,
-      quantity: Number(newQuantity) || 0,
-      unit: newUnit.trim() || 'бр.',
-      condition: newCondition,
-      assignedTo: newAssignedTo.trim() || undefined,
-      location: newLocation.trim() || undefined,
-      notes: newNotes.trim() || undefined,
-      updatedAt: new Date().toISOString()
+  const saveVehicle = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!vehicleForm) return;
+    const row = {
+      ...vehicleForm,
+      plate: vehicleForm.plate.trim().toUpperCase(),
+      mileage_km: Math.floor(Number(vehicleForm.mileage_km) || 0),
+      insurance_expiry: vehicleForm.insurance_expiry || null,
+      mot_expiry: vehicleForm.mot_expiry || null,
+      vignette_expiry: vehicleForm.vignette_expiry || null,
+      casco_expiry: vehicleForm.casco_expiry || null
     };
-
-    onUpdateItems([newItem, ...items]);
-
-    setNewCode('');
-    setNewName('');
-    setNewSize('');
-    setNewQuantity(1);
-    setNewUnit('бр.');
-    setNewAssignedTo('');
-    setNewLocation('');
-    setNewNotes('');
-    setIsAddModalOpen(false);
+    const table = supabase.from('vehicles');
+    if (await change((vehicleId ? table.update(row).eq('id', vehicleId) : table.insert([row])).select('id'))) setVehicleForm(null);
   };
 
-  const filteredItems = items.filter((item) => {
-    const matchesCategory = selectedCategory === 'all' || item.category === selectedCategory;
-    const matchesCondition = selectedCondition === 'all' || item.condition === selectedCondition;
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch =
-      !q ||
-      item.name.toLowerCase().includes(q) ||
-      item.code.toLowerCase().includes(q) ||
-      (item.size && item.size.toLowerCase().includes(q)) ||
-      (item.assignedTo && item.assignedTo.toLowerCase().includes(q)) ||
-      (item.location && item.location.toLowerCase().includes(q));
-
-    return matchesCategory && matchesCondition && matchesSearch;
-  });
-
-  const countNew = items.filter((i) => i.condition === 'new').reduce((s, i) => s + i.quantity, 0);
-  const countUsed = items.filter((i) => i.condition === 'used').reduce((s, i) => s + i.quantity, 0);
-  const countScrapped = items.filter((i) => i.condition === 'scrapped').reduce((s, i) => s + i.quantity, 0);
-  const totalAssignedTools = items.filter((i) => i.category === 'tool' || i.category === 'vehicle' || i.category === 'equipment').length;
-
-  const getConditionBadge = (cond: ItemCondition) => {
-    switch (cond) {
-      case 'new':
-        return <span style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '3px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 'bold' }}>🟢 Нов</span>;
-      case 'used':
-        return <span style={{ backgroundColor: '#dbeafe', color: '#1d4ed8', padding: '3px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 'bold' }}>🔵 Използван</span>;
-      case 'scrapped':
-        return <span style={{ backgroundColor: '#fee2e2', color: '#b91c1c', padding: '3px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 'bold' }}>🔴 Бракуван</span>;
+  const saveLog = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!logFor) return;
+    const ok = await change(supabase.from('vehicle_logs').insert([{
+      vehicle_id: logFor, type: log.type, description: log.description, performer: log.performer,
+      mileage_km: Math.floor(Number(log.mileage_km) || 0), cost: Number(log.cost) || 0,
+      next_service_km: log.next_service_km ? Math.floor(Number(log.next_service_km)) : null
+    }]).select('id'));
+    if (ok) {
+      setLogFor(null);
+      setLog(emptyLog);
     }
   };
 
-  const getCategoryIcon = (cat: ItemCategory) => {
-    switch (cat) {
-      case 'material': return '📦';
-      case 'tool': return '🛠️';
-      case 'chemical': return '🧪';
-      case 'vehicle': return '🚗';
-      case 'equipment': return '🪜';
-    }
-  };
+  const query = search.trim().toLowerCase();
+  const shown = items.filter(i => !query || [i.name, i.code, i.size, i.location, i.assigned_to].some(v => v?.toLowerCase().includes(query)));
+  const setI = (key: keyof typeof emptyItem) => (e: { target: { value: string } }) => setItemForm(f => (f ? { ...f, [key]: e.target.value } : f));
+  const setV = (key: keyof typeof emptyVehicle) => (e: { target: { value: string } }) => setVehicleForm(f => (f ? { ...f, [key]: e.target.value } : f));
+  const setL = (key: keyof typeof emptyLog) => (e: { target: { value: string } }) => setLog(l => ({ ...l, [key]: e.target.value }));
+  const top = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 
   return (
-    <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto', fontFamily: 'sans-serif' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-        <div>
-          <h2 style={{ margin: 0, color: '#881337', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            📦 Склад & Зачислени Инструменти
-          </h2>
-          <div style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
-            Управление на наличностите по размер, състояние (нови, използвани, бракувани) и зачислени активи.
-          </div>
-        </div>
-
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          style={{
-            backgroundColor: '#881337',
-            color: 'white',
-            border: 'none',
-            padding: '10px 18px',
-            borderRadius: '8px',
-            fontWeight: 'bold',
-            fontSize: '13px',
-            cursor: 'pointer',
-            boxShadow: '0 2px 8px rgba(136, 19, 55, 0.3)'
-          }}
-        >
-          ➕ Добави Нов Артикул / Инструмент
-        </button>
+    <div style={{ maxWidth: 900, margin: '0 auto' }}>
+      <h2 style={{ color: '#881337' }}>📦 Склад и автомобили</h2>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        {([['stock', `📦 Склад (${items.length})`], ['vehicles', `🚗 Автомобили (${vehicles.length})`], ['history', '📜 Движения']] as const).map(([key, label]) => (
+          <button key={key} type="button" style={{ ...button, background: tab === key ? '#881337' : '#64748b' }} onClick={() => { setTab(key); setError(''); }}>{label}</button>
+        ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
-        <div style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
-          <div style={{ fontSize: '12px', color: '#64748b' }}>Общо Наличности (Нови)</div>
-          <div style={{ fontSize: '22px', fontWeight: 'bold', color: '#15803d', marginTop: '4px' }}>{countNew} бр.</div>
-        </div>
-        <div style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
-          <div style={{ fontSize: '12px', color: '#64748b' }}>Използвани Материали & Уреди</div>
-          <div style={{ fontSize: '22px', fontWeight: 'bold', color: '#1d4ed8', marginTop: '4px' }}>{countUsed} бр.</div>
-        </div>
-        <div style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
-          <div style={{ fontSize: '12px', color: '#64748b' }}>Бракувани Артикули</div>
-          <div style={{ fontSize: '22px', fontWeight: 'bold', color: '#b91c1c', marginTop: '4px' }}>{countScrapped} бр.</div>
-        </div>
-        <div style={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
-          <div style={{ fontSize: '12px', color: '#64748b' }}>Зачислена Техника & Автопарк</div>
-          <div style={{ fontSize: '22px', fontWeight: 'bold', color: '#0284c7', marginTop: '4px' }}>{totalAssignedTools} позиции</div>
-        </div>
-      </div>
+      {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
 
-      <div style={{ backgroundColor: 'white', padding: '14px', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '20px', display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <div style={{ flex: 1, minWidth: '220px' }}>
-          <input
-            type="text"
-            placeholder="🔍 Търсене по код, име, размер, отговорник..."
-            value={searchQuery}
-            onChange={(e: ChangeEvent<HTMLInputElement>) => setSearchQuery(e.target.value)}
-            style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
-          />
-        </div>
-
-        <select
-          value={selectedCategory}
-          onChange={(e: ChangeEvent<HTMLSelectElement>) => setSelectedCategory(e.target.value)}
-          style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#f8fafc' }}
-        >
-          <option value="all">📁 Всички Категории</option>
-          <option value="material">📦 Рекламни Материали (Винили, Платна)</option>
-          <option value="tool">🛠️ Инструменти (Храсторез, Винтоверт)</option>
-          <option value="chemical">🧪 Растителна защита / Химия</option>
-          <option value="vehicle">🚗 Сервизен Автопарк</option>
-          <option value="equipment">🪜 Оборудване & Стълби</option>
-        </select>
-
-        <select
-          value={selectedCondition}
-          onChange={(e: ChangeEvent<HTMLSelectElement>) => setSelectedCondition(e.target.value)}
-          style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#f8fafc' }}
-        >
-          <option value="all">🏷️ Всички Състояния</option>
-          <option value="new">🟢 Нови</option>
-          <option value="used">🔵 Използвани</option>
-          <option value="scrapped">🔴 Бракувани</option>
-        </select>
-      </div>
-
-      <div style={{ backgroundColor: 'white', borderRadius: '12px', border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
-            <thead>
-              <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
-                <th style={{ padding: '12px 16px' }}>Код & Наименование</th>
-                <th style={{ padding: '12px 16px' }}>Категория</th>
-                <th style={{ padding: '12px 16px' }}>Размер / Спецификация</th>
-                <th style={{ padding: '12px 16px' }}>Състояние</th>
-                <th style={{ padding: '12px 16px' }}>Наличност</th>
-                <th style={{ padding: '12px 16px' }}>Зачислен на / Локация</th>
-                <th style={{ padding: '12px 16px', textAlign: 'right' }}>Действия</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredItems.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '30px', color: '#94a3b8' }}>
-                    Няма намерени артикули по зададените критерии.
-                  </td>
-                </tr>
-              ) : (
-                filteredItems.map((item) => (
-                  <tr key={item.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '12px 16px' }}>
-                      <span style={{ fontWeight: 'bold', color: '#881337', fontSize: '11px', display: 'block' }}>{item.code}</span>
-                      <span style={{ fontWeight: '500', color: '#0f172a' }}>{item.name}</span>
-                      {item.notes && <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>📝 {item.notes}</div>}
-                    </td>
-                    <td style={{ padding: '12px 16px' }}>
-                      <span>{getCategoryIcon(item.category)} </span>
-                      <span style={{ textTransform: 'capitalize', color: '#334155' }}>
-                        {item.category === 'material' ? 'Материал' : item.category === 'tool' ? 'Инструмент' : item.category === 'chemical' ? 'Химия' : item.category === 'vehicle' ? 'Автомобил' : 'Оборудване'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '12px 16px', fontWeight: 'bold', color: '#0284c7' }}>
-                      {item.size || '—'}
-                    </td>
-                    <td style={{ padding: '12px 16px' }}>
-                      {getConditionBadge(item.condition)}
-                    </td>
-                    <td style={{ padding: '12px 16px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <button
-                          onClick={() => handleQuantityChange(item.id, -1)}
-                          style={{ border: '1px solid #cbd5e1', background: '#f8fafc', borderRadius: '4px', padding: '2px 6px', cursor: 'pointer', fontWeight: 'bold' }}
-                        >
-                          -
-                        </button>
-                        <span style={{ fontWeight: 'bold', minWidth: '35px', textAlign: 'center' }}>
-                          {item.quantity} {item.unit}
-                        </span>
-                        <button
-                          onClick={() => handleQuantityChange(item.id, 1)}
-                          style={{ border: '1px solid #cbd5e1', background: '#f8fafc', borderRadius: '4px', padding: '2px 6px', cursor: 'pointer', fontWeight: 'bold' }}
-                        >
-                          +
-                        </button>
-                      </div>
-                    </td>
-                    <td style={{ padding: '12px 16px' }}>
-                      {item.assignedTo ? (
-                        <div style={{ color: '#0f172a', fontWeight: '500' }}>👤 {item.assignedTo}</div>
-                      ) : (
-                        <div style={{ color: '#64748b', fontSize: '12px' }}>📍 {item.location || 'Склад'}</div>
-                      )}
-                    </td>
-                    <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                        {item.category === 'vehicle' && (
-                          <button
-                            onClick={() => setSelectedVehicleItem(item)}
-                            style={{ background: '#881337', color: 'white', border: 'none', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}
-                          >
-                            🚗 Дневник
-                          </button>
-                        )}
-                        <button
-                          onClick={() => {
-                            const newOwner = prompt(`Промяна на зачисленото лице/локация за ${item.name}:`, item.assignedTo || item.location || '');
-                            if (newOwner !== null) {
-                              const updated = items.map((i) => (i.id === item.id ? { ...i, assignedTo: newOwner.trim() || undefined } : i));
-                              onUpdateItems(updated);
-                            }
-                          }}
-                          style={{ background: 'none', border: 'none', color: '#0284c7', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
-                        >
-                          ✏️ Зачисли
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Модал за Автомобилния дневник */}
-      {selectedVehicleItem && (
-        <VehicleLogModal
-          item={selectedVehicleItem}
-          onClose={() => setSelectedVehicleItem(null)}
-          onSaveVehicleData={handleSaveVehicleData}
-        />
-      )}
-
-      {isAddModalOpen && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div style={{ backgroundColor: 'white', padding: '24px', borderRadius: '12px', width: '100%', maxWidth: '520px', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }}>
-            <h3 style={{ marginTop: 0, color: '#881337', marginBottom: '16px' }}>➕ Зачисляване на Нов Инструмент / Автомобил</h3>
-
-            <form onSubmit={handleAddItem} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <input
-                  required
-                  placeholder="Код (напр. VEH-DACIA-02) *"
-                  value={newCode}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => setNewCode(e.target.value)}
-                  style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                />
-                <select
-                  value={newCategory}
-                  onChange={(e: ChangeEvent<HTMLSelectElement>) => setNewCategory(e.target.value as ItemCategory)}
-                  style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                >
-                  <option value="vehicle">🚗 Сервизен Автомобил</option>
-                  <option value="material">📦 Рекламен Материал</option>
-                  <option value="tool">🛠️ Инструмент / Храсторез</option>
-                  <option value="chemical">🧪 Растителна защита</option>
-                  <option value="equipment">🪜 Оборудване / Стълба</option>
-                </select>
-              </div>
-
-              <input
-                required
-                placeholder="Наименование (напр. Dacia Dokker Van / Renault Master) *"
-                value={newName}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => setNewName(e.target.value)}
-                style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-              />
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
-                <input
-                  placeholder="Размер / Рег. №"
-                  value={newSize}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => setNewSize(e.target.value)}
-                  style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                />
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="Количество *"
-                  value={newQuantity}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => setNewQuantity(Number(e.target.value))}
-                  style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                />
-                <input
-                  placeholder="Мярка (бр., авт.)"
-                  value={newUnit}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => setNewUnit(e.target.value)}
-                  style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569', display: 'block', marginBottom: '4px' }}>Състояние:</label>
-                  <select
-                    value={newCondition}
-                    onChange={(e: ChangeEvent<HTMLSelectElement>) => setNewCondition(e.target.value as ItemCondition)}
-                    style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                  >
-                    <option value="new">🟢 Нов</option>
-                    <option value="used">🔵 Използван</option>
-                    <option value="scrapped">🔴 Бракуван</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569', display: 'block', marginBottom: '4px' }}>Зачислен на (Отговорник):</label>
-                  <input
-                    placeholder="напр. Иван Иванов / Екип 1"
-                    value={newAssignedTo}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => setNewAssignedTo(e.target.value)}
-                    style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                  />
-                </div>
-              </div>
-
-              <input
-                placeholder="Склад / Гараж (напр. Централен Гараж Бургас)"
-                value={newLocation}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => setNewLocation(e.target.value)}
-                style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-              />
-
-              <textarea
-                placeholder="Допълнителни бележки..."
-                value={newNotes}
-                onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setNewNotes(e.target.value)}
-                rows={2}
-                style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-              />
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#f1f5f9', fontSize: '12px', cursor: 'pointer' }}
-                >
-                  Отказ
-                </button>
-                <button
-                  type="submit"
-                  style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', background: '#881337', color: 'white', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}
-                >
-                  Запиши
-                </button>
-              </div>
+      {tab === 'stock' && (
+        <>
+          <input style={{ ...field, marginBottom: 8 }} placeholder="🔍 Търсене" value={search} onChange={e => setSearch(e.target.value)} />
+          {canManage && (
+            <button type="button" style={{ ...button, marginBottom: 12 }} onClick={() => { setItemId(null); setItemForm(itemForm ? null : emptyItem); }}>
+              {itemForm ? '✕ Затвори' : '➕ Нов артикул'}
+            </button>
+          )}
+          {itemForm && (
+            <form onSubmit={saveItem} style={column}>
+              <input required style={field} placeholder="Код" value={itemForm.code} onChange={setI('code')} />
+              <input required style={field} placeholder="Наименование" value={itemForm.name} onChange={setI('name')} />
+              <select style={field} aria-label="Категория" value={itemForm.category} onChange={setI('category')}>
+                {Object.entries(CATEGORIES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+              </select>
+              <input style={field} placeholder="Размер" value={itemForm.size} onChange={setI('size')} />
+              {!itemId && <label>Начална наличност<input style={field} type="number" min="0" value={itemForm.quantity} onChange={setI('quantity')} /></label>}
+              <input required style={field} placeholder="Мярка" value={itemForm.unit} onChange={setI('unit')} />
+              <select style={field} aria-label="Състояние" value={itemForm.condition} onChange={setI('condition')}>
+                {Object.entries(CONDITIONS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+              </select>
+              <input style={field} placeholder="Склад / място" value={itemForm.location} onChange={setI('location')} />
+              <input style={field} placeholder="Зачислен на" value={itemForm.assigned_to} onChange={setI('assigned_to')} />
+              <textarea style={field} rows={2} placeholder="Бележки" value={itemForm.notes} onChange={setI('notes')} />
+              <button type="submit" disabled={busy} style={button}>Запиши</button>
             </form>
-          </div>
-        </div>
+          )}
+          {!shown.length && <p style={{ color: '#64748b' }}>Няма артикули.</p>}
+          {shown.map(i => (
+            <div key={i.id} style={card}>
+              <b>{i.name}</b>
+              <div style={{ fontSize: 13, color: '#64748b' }}>
+                {[i.code, CATEGORIES[i.category], i.size, CONDITIONS[i.condition ?? 'new']].filter(Boolean).join(' · ')}
+              </div>
+              <div style={{ fontSize: 13 }}>{i.assigned_to ? `👤 ${i.assigned_to}` : `📍 ${i.location || 'Склад'}`}{i.notes && ` · ${i.notes}`}</div>
+              <div style={{ fontSize: 20, fontWeight: 'bold', color: i.quantity ? '#0f172a' : '#dc2626' }}>{i.quantity} {i.unit}</div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <input aria-label="Количество" style={{ ...field, width: 80 }} type="number" min="1" value={amounts[i.id] ?? '1'} onChange={e => setAmounts(a => ({ ...a, [i.id]: e.target.value }))} />
+                <button type="button" disabled={busy} style={button} onClick={() => void move(i, -1)}>➖ Вземи</button>
+                <button type="button" disabled={busy} style={grey} onClick={() => void move(i, 1)}>➕ Върни</button>
+              </div>
+              {canEditItems && (
+                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                  <button type="button" style={grey} onClick={() => {
+                    setItemId(i.id);
+                    setItemForm({
+                      code: i.code, name: i.name, category: i.category, size: i.size ?? '', quantity: String(i.quantity), unit: i.unit,
+                      condition: i.condition ?? 'new', location: i.location ?? '', assigned_to: i.assigned_to ?? '', notes: i.notes ?? ''
+                    });
+                    top();
+                  }}>✏️ Редакция</button>
+                  {canManage && <button type="button" style={danger} onClick={() => {
+                    if (window.confirm(`Да се изтрие ли „${i.name}“ заедно с историята му?`)) void change(supabase.from('inventory').delete().eq('id', i.id).select('id'));
+                  }}>🗑️ Изтрий</button>}
+                </div>
+              )}
+            </div>
+          ))}
+        </>
       )}
 
+      {tab === 'vehicles' && (
+        <>
+          {canManage && (
+            <button type="button" style={{ ...button, marginBottom: 12 }} onClick={() => { setVehicleId(null); setVehicleForm(vehicleForm ? null : emptyVehicle); }}>
+              {vehicleForm ? '✕ Затвори' : '➕ Нов автомобил'}
+            </button>
+          )}
+          {vehicleForm && (
+            <form onSubmit={saveVehicle} style={column}>
+              <input required style={field} placeholder="Регистрационен номер" value={vehicleForm.plate} onChange={setV('plate')} />
+              <input required style={field} placeholder="Марка и модел" value={vehicleForm.name} onChange={setV('name')} />
+              <input style={field} placeholder="Зачислен на" value={vehicleForm.assigned_to} onChange={setV('assigned_to')} />
+              <label>Километраж<input style={field} type="number" min="0" value={vehicleForm.mileage_km} onChange={setV('mileage_km')} /></label>
+              {DOCS.map(([key, label]) => (
+                <label key={key}>{label} – валидност до<input style={field} type="date" value={vehicleForm[key]} onChange={setV(key)} /></label>
+              ))}
+              <textarea style={field} rows={2} placeholder="Бележки" value={vehicleForm.notes} onChange={setV('notes')} />
+              <button type="submit" disabled={busy} style={button}>Запиши</button>
+            </form>
+          )}
+          {!vehicles.length && <p style={{ color: '#64748b' }}>Няма въведени автомобили.</p>}
+          {vehicles.map(v => {
+            const history = logs.filter(l => l.vehicle_id === v.id);
+            const nextService = history.find(l => l.next_service_km)?.next_service_km;
+            return (
+              <div key={v.id} style={card}>
+                <b>{v.plate} · {v.name}</b>
+                <div style={{ fontSize: 13 }}>{v.mileage_km.toLocaleString('bg-BG')} км{v.assigned_to && ` · 👤 ${v.assigned_to}`}</div>
+                {nextService && (
+                  <div style={{ fontSize: 13, color: v.mileage_km >= nextService ? '#dc2626' : '#0f172a' }}>
+                    Следващо обслужване: {nextService.toLocaleString('bg-BG')} км
+                  </div>
+                )}
+                {DOCS.map(([key, label]) => (
+                  <div key={key} style={{ fontSize: 13, color: docState(v[key]).color }}>{label}: {docState(v[key]).text}</div>
+                ))}
+                {v.notes && <p style={{ fontSize: 13, margin: '4px 0' }}>{v.notes}</p>}
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                  <button type="button" style={button} onClick={() => { setLogFor(logFor === v.id ? null : v.id); setLog({ ...emptyLog, mileage_km: String(v.mileage_km) }); }}>
+                    {logFor === v.id ? '✕ Затвори' : '📝 Нов запис'}
+                  </button>
+                  {canManage && (
+                    <>
+                      <button type="button" style={grey} onClick={() => {
+                        setVehicleId(v.id);
+                        setVehicleForm({
+                          plate: v.plate, name: v.name, assigned_to: v.assigned_to ?? '', mileage_km: String(v.mileage_km),
+                          insurance_expiry: v.insurance_expiry ?? '', mot_expiry: v.mot_expiry ?? '', vignette_expiry: v.vignette_expiry ?? '',
+                          casco_expiry: v.casco_expiry ?? '', notes: v.notes ?? ''
+                        });
+                        top();
+                      }}>✏️ Редакция</button>
+                      <button type="button" style={danger} onClick={() => {
+                        if (window.confirm(`Да се изтрие ли ${v.plate} заедно с дневника?`)) void change(supabase.from('vehicles').delete().eq('id', v.id).select('id'));
+                      }}>🗑️ Изтрий</button>
+                    </>
+                  )}
+                </div>
+                {logFor === v.id && (
+                  <form onSubmit={saveLog} style={{ ...column, marginTop: 8, marginBottom: 0 }}>
+                    <select style={field} aria-label="Вид запис" value={log.type} onChange={setL('type')}>
+                      {Object.entries(LOG_TYPES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+                    </select>
+                    <label>Километраж<input required style={field} type="number" min="0" value={log.mileage_km} onChange={setL('mileage_km')} /></label>
+                    <input required style={field} placeholder="Описание (маршрут, литри, повреда…)" value={log.description} onChange={setL('description')} />
+                    <input style={field} type="number" min="0" step="0.01" placeholder="Разход (€)" value={log.cost} onChange={setL('cost')} />
+                    <input style={field} type="number" min="0" placeholder="Следващо обслужване при (км)" value={log.next_service_km} onChange={setL('next_service_km')} />
+                    <input style={field} placeholder="Изпълнител / шофьор" value={log.performer} onChange={setL('performer')} />
+                    <button type="submit" disabled={busy} style={button}>Запиши</button>
+                  </form>
+                )}
+                {history.length > 0 && (
+                  <details style={{ marginTop: 8 }}>
+                    <summary>Дневник ({history.length})</summary>
+                    {history.map(l => (
+                      <div key={l.id} style={{ fontSize: 13, borderBottom: '1px solid #e2e8f0', padding: '6px 0' }}>
+                        <b>{bgDate(l.log_date)} · {LOG_TYPES[l.type]}</b> · {l.mileage_km.toLocaleString('bg-BG')} км
+                        {Number(l.cost) > 0 && ` · ${Number(l.cost).toFixed(2)} €`}
+                        <div>{l.description}{l.performer && ` — ${l.performer}`}</div>
+                      </div>
+                    ))}
+                  </details>
+                )}
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {tab === 'history' && (
+        <>
+          {!movements.length && <p style={{ color: '#64748b' }}>Няма движения.</p>}
+          {movements.map(m => (
+            <div key={m.id} style={card}>
+              <b style={{ color: m.delta < 0 ? '#b91c1c' : '#16a34a' }}>{m.delta > 0 ? `+${m.delta}` : m.delta}</b> {items.find(i => i.id === m.item_id)?.name ?? m.item_id}
+              <div style={{ fontSize: 13, color: '#64748b' }}>
+                {new Date(m.created_at).toLocaleString('bg-BG')} · {m.user_email}{m.note && ` · ${m.note}`}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
     </div>
   );
 }

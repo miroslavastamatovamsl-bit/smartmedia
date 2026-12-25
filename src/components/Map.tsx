@@ -1,37 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { Billboard, BillboardActivity, BillboardCondition } from '../types/billboard';
-import type { InventoryItem } from '../types/inventory';
+import type { Billboard } from '../types/billboard';
 import type { UserRole } from '../types/user';
 import type { RouteStop } from '../utils/routeOptimizer';
 import { BillboardDrawer } from './BillboardDrawer';
-import { AddBillboardModal } from './AddBillboardModal';
 
 interface MapProps {
   billboards: Billboard[];
   userRole: UserRole;
-  inventory: InventoryItem[];
   routeStops?: RouteStop[];
-  onSaveNewBillboard: (b: Omit<Billboard, 'id'>) => Promise<void>;
-  onUpdateBillboard: (id: string, updates: Partial<Billboard>) => Promise<void>;
-  onAddActivity: (act: Omit<BillboardActivity, 'id' | 'createdAt'>, newCondition: BillboardCondition) => Promise<void>;
-  onDeductInventory: (itemId: string, quantity: number) => void;
+  onSelect?: (b: Billboard) => void; // ако е подаден, заменя страничния панел
+  onAddNew: () => void;
+  onUpdateBillboard: (id: string, updates: Partial<Billboard>) => Promise<boolean>;
 }
 
-export function Map({
-  billboards,
-  userRole,
-  inventory,
-  routeStops,
-  onSaveNewBillboard,
-  onUpdateBillboard,
-  onAddActivity,
-  onDeductInventory
-}: MapProps) {
+export function Map({ billboards, userRole, routeStops, onSelect, onAddNew, onUpdateBillboard }: MapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const [selectedBillboard, setSelectedBillboard] = useState<Billboard | null>(null);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   useEffect(() => {
     if (!mapRef.current) {
@@ -72,7 +58,8 @@ export function Map({
       );
 
       circle.on('click', () => {
-        setSelectedBillboard(b);
+        if (onSelect) onSelect(b);
+        else setSelectedBillboard(b);
       });
     });
 
@@ -101,9 +88,9 @@ export function Map({
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div id="map-container" style={{ width: '100%', height: '100%' }} />
 
-      {userRole === 'admin' && (
+      {userRole === 'admin' && !onSelect && (
         <button
-          onClick={() => setIsAddModalOpen(true)}
+          onClick={onAddNew}
           style={{
             position: 'absolute',
             bottom: '24px',
@@ -126,20 +113,11 @@ export function Map({
 
       {selectedBillboard && (
         <BillboardDrawer
+          key={selectedBillboard.id}
           billboard={selectedBillboard}
           userRole={userRole}
-          inventory={inventory}
           onClose={() => setSelectedBillboard(null)}
           onUpdateBillboard={onUpdateBillboard}
-          onAddActivity={onAddActivity}
-          onDeductInventory={onDeductInventory}
-        />
-      )}
-
-      {isAddModalOpen && (
-        <AddBillboardModal
-          onClose={() => setIsAddModalOpen(false)}
-          onSave={onSaveNewBillboard}
         />
       )}
     </div>
