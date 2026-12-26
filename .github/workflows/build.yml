@@ -23,3 +23,20 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+
+  # Пробен Docker образ: строи се, пуска се и се проверява, без да се качва никъде
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t smartmedia:test .
+      - run: |
+          docker run -d --name web -p 8080:80 smartmedia:test
+          sleep 3
+          page=$(curl -fsS http://localhost:8080/)
+          asset=$(echo "$page" | grep -o '/assets/[^"]*\.js' | head -1)
+          test -n "$asset"
+          curl -fsS -o /dev/null "http://localhost:8080$asset"
+          curl -fsS -o /dev/null http://localhost:8080/sw.js
+          curl -fsS -o /dev/null http://localhost:8080/manifest.json
