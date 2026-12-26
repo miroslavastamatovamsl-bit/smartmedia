@@ -1,6 +1,8 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
+import { linkError, recoveryLink, supabase } from '../lib/supabase';
+import { NewPasswordForm, SignInForms } from './AuthForms';
+import { box, main } from './authStyles';
 import { clearCache, readCache, writeCache, type CachedUser } from '../lib/cache';
 import { listItems } from '../lib/outbox';
 
@@ -11,11 +13,9 @@ export interface AppUser {
   role: AppRole | null; // null = разглеждане без вход
   email: string;
   exit: () => void;
+  changePassword: () => void;
 }
 
-const box = { maxWidth: 360, margin: '48px auto', padding: 20, background: 'white', color: '#0f172a', borderRadius: 12, fontFamily: 'sans-serif' } as const;
-const field = { display: 'block', width: '100%', boxSizing: 'border-box', padding: 12, marginBottom: 10, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 16 } as const;
-const main = { ...field, background: '#881337', color: 'white', border: 'none', fontWeight: 'bold' } as const;
 
 export function AuthGate({ children }: { children: (user: AppUser) => ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -26,10 +26,8 @@ export function AuthGate({ children }: { children: (user: AppUser) => ReactNode 
   const [offline, setOffline] = useState(() => !navigator.onLine);
   const [profile, setProfile] = useState<{ id: string; role: AppRole } | null>(
     () => (cached ? { id: cached.id, role: cached.role as AppRole } : null));
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [newPassword, setNewPassword] = useState(recoveryLink);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data, error: problem }) => {
@@ -42,6 +40,7 @@ export function AuthGate({ children }: { children: (user: AppUser) => ReactNode 
         clearCache();
         setCached(null);
       }
+      if (event === 'PASSWORD_RECOVERY') setNewPassword(true);
       setSession(next);
     });
     return () => data.subscription.unsubscribe();
@@ -74,26 +73,19 @@ export function AuthGate({ children }: { children: (user: AppUser) => ReactNode 
     void supabase.auth.signOut({ scope: 'local' });
   };
 
-  const login = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (authError) setError('Неуспешен вход. Проверете имейла, паролата и връзката.');
-    setPassword('');
-    setBusy(false);
-  };
+  const changePassword = () => setNewPassword(true);
 
-  if (guest) return <>{children({ id: '', role: null, email: '', exit: () => setGuest(false) })}</>;
+  if (guest) return <>{children({ id: '', role: null, email: '', exit: () => setGuest(false), changePassword })}</>;
   if (!session && offline && cached) {
-    return <>{children({ id: cached.id, role: cached.role as AppRole, email: cached.email, exit: () => void signOut() })}</>;
+    return <>{children({ id: cached.id, role: cached.role as AppRole, email: cached.email, exit: () => void signOut(), changePassword })}</>;
   }
 
   if (!ready) return <div style={box}>Зареждане…</div>;
 
   if (session) {
+    if (newPassword) return <NewPasswordForm onDone={() => setNewPassword(false)} />;
     if (profile?.id === userId && profile) {
-      return <>{children({ id: profile.id, role: profile.role, email: userEmail, exit: () => void signOut() })}</>;
+      return <>{children({ id: profile.id, role: profile.role, email: userEmail, exit: () => void signOut(), changePassword })}</>;
     }
     return (
       <div style={box}>
@@ -103,14 +95,6 @@ export function AuthGate({ children }: { children: (user: AppUser) => ReactNode 
     );
   }
 
-  return (
-    <form style={box} onSubmit={login}>
-      <h2 style={{ marginTop: 0, color: '#881337' }}>SmartMedia ERP</h2>
-      <input style={field} type="email" autoComplete="username" placeholder="Имейл" value={email} onChange={e => setEmail(e.target.value)} required />
-      <input style={field} type="password" autoComplete="current-password" placeholder="Парола" value={password} onChange={e => setPassword(e.target.value)} required />
-      {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
-      <button style={main} type="submit" disabled={busy}>{busy ? 'Влизане…' : 'Вход'}</button>
-      <button style={field} type="button" onClick={() => setGuest(true)}>Разгледай без вход</button>
-    </form>
-  );
+  return <SignInForms onGuest={() => setGuest(true)}
+    notice={linkError ? 'Връзката от писмото е изтекла или вече е използвана. Влезте или поискайте нова.' : ''} />;
 }

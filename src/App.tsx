@@ -18,6 +18,8 @@ import { LandLeaseManagerView } from './components/LandLeaseManagerView';
 import { InventoryView } from './components/InventoryView';
 import { QuoteBuilder } from './components/QuoteBuilder';
 import { AuthGate, type AppRole, type AppUser } from './components/AuthGate';
+import { MyRentals } from './components/MyRentals';
+import { UsersView } from './components/UsersView';
 import { supabase } from './lib/supabase';
 import type { Billboard, BillboardActivity, BillboardCondition } from './types/billboard';
 import type { InventoryItem } from './types/inventory';
@@ -37,7 +39,7 @@ const DEMO_BILLBOARDS: Billboard[] = [
 const now = () => new Date().toISOString();
 
 // Сменя се при всяко публикуване, за да се вижда коя версия е на телефона
-const VERSION = '25.12-4';
+const VERSION = '26.12-1';
 
 const MENU = [
   ['map', '🗺️ Клиент (Портал и Карта)'],
@@ -51,7 +53,8 @@ const MENU = [
   ['leases', '🏛️ Наеми и разрешителни'],
   ['inventory', '📦 Склад и автомобили'],
   ['quotes', '🧾 Оферти'],
-  ['activity', '📈 Табло и дейности']
+  ['activity', '📈 Табло и дейности'],
+  ['users', '👥 Потребители и достъп']
 ];
 
 const ROLE_MENU: Record<AppRole, string[]> = {
@@ -206,6 +209,7 @@ function Shell({ user }: { user: AppUser }) {
             {online ? `🟢 Онлайн · версия ${VERSION}` : `📴 Без мрежа · версия ${VERSION}`}
           </span>
         </b>
+        {user.role && <button onClick={user.changePassword} title="Смяна на паролата" aria-label="Смяна на паролата" style={{ padding: '8px 10px', borderRadius: 8 }}>🔑</button>}
         <button onClick={user.exit} title={user.email} style={{ padding: '8px 12px', borderRadius: 8 }}>{user.role ? 'Изход' : 'Вход'}</button>
       </header>
 
@@ -222,7 +226,7 @@ function Shell({ user }: { user: AppUser }) {
 
       <main style={{ padding: 12, maxWidth: 1200, margin: '0 auto' }}>
         {user.role && <OfflineBar userId={user.id} />}
-        {tab === 'map' && <>{map('sales')}<ClientPortalView billboards={billboards} onAddLead={addLead} /></>}
+        {tab === 'map' && <>{user.role === 'client' && <MyRentals />}{map('sales')}<ClientPortalView billboards={billboards} onAddLead={addLead} /></>}
         {tab === 'admin' && (
           <>
             <DashboardView billboards={billboards} tasks={tasks}
@@ -263,6 +267,7 @@ function Shell({ user }: { user: AppUser }) {
           canEditItems={user.role === 'admin' || user.role === 'office_manager' || user.role === 'technician'} />}
         {tab === 'quotes' && <QuoteBuilder billboards={billboards} />}
         {tab === 'activity' && <ActivityDashboard billboards={billboards} loggedIn={user.role !== null} />}
+        {tab === 'users' && user.role === 'admin' && <UsersView userId={user.id} />}
       </main>
     </div>
   );
